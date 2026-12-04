@@ -1,0 +1,256 @@
+export enum UserRole {
+  ADMIN = 'ADMIN',
+  CHRISTIAN = 'CHRISTIAN',
+}
+
+export enum Gender {
+  MALE = 'MALE',
+  FEMALE = 'FEMALE',
+}
+
+export enum ProfileStatus {
+  PENDING = 'PENDING',
+  ACTIVE = 'ACTIVE',
+  INACTIVE = 'INACTIVE',
+  SUSPENDED = 'SUSPENDED',
+}
+
+export enum TimeHereOption {
+  LESS_THAN_1_MONTH = 'LESS_THAN_1_MONTH',
+  ONE_TO_SIX_MONTHS = '1_TO_6_MONTHS',
+  SIX_MONTHS_TO_1_YEAR = '6_MONTHS_TO_1_YEAR',
+  ONE_TO_THREE_YEARS = '1_TO_3_YEARS',
+  THREE_TO_FIVE_YEARS = '3_TO_5_YEARS',
+  MORE_THAN_5_YEARS = 'MORE_THAN_5_YEARS',
+}
+
+export const TIME_HERE_OPTIONS = [
+  { value: TimeHereOption.LESS_THAN_1_MONTH, label: 'Less than 1 month' },
+  { value: TimeHereOption.ONE_TO_SIX_MONTHS, label: '1–6 months' },
+  { value: TimeHereOption.SIX_MONTHS_TO_1_YEAR, label: '6 months–1 year' },
+  { value: TimeHereOption.ONE_TO_THREE_YEARS, label: '1–3 years' },
+  { value: TimeHereOption.THREE_TO_FIVE_YEARS, label: '3–5 years' },
+  { value: TimeHereOption.MORE_THAN_5_YEARS, label: 'More than 5 years' },
+];
+
+export enum HomecellStatus {
+  ACTIVE = 'ACTIVE',
+  INACTIVE = 'INACTIVE',
+}
+
+export enum CertificateStatus {
+  ISSUED = 'ISSUED',
+  REISSUED = 'REISSUED',
+  REVOKED = 'REVOKED',
+}
+
+export enum NoteCategory {
+  PASTORAL = 'PASTORAL',
+  ADMINISTRATIVE = 'ADMINISTRATIVE',
+  COUNSELING = 'COUNSELING',
+  FOLLOW_UP = 'FOLLOW_UP',
+}
+
+export enum VisitType {
+  HOME_VISIT = 'HOME_VISIT',
+  HOSPITAL_VISIT = 'HOSPITAL_VISIT',
+  PASTORAL_FOLLOW_UP = 'PASTORAL_FOLLOW_UP',
+  NEW_MEMBER_WELCOME = 'NEW_MEMBER_WELCOME',
+  BEREAVEMENT_SUPPORT = 'BEREAVEMENT_SUPPORT',
+}
+
+export enum VisitStatus {
+  PLANNED = 'PLANNED',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum ServiceStatus {
+  SCHEDULED = 'SCHEDULED',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+}
+
+export interface ChurchServiceTask {
+  id: string;
+  serviceId: string;
+  taskName: string;
+  assignedTo: string;
+  assignedChristianId: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  notes: string | null;
+  sortOrder: number;
+}
+
+export interface ChurchService {
+  id: string;
+  title: string;
+  serviceDate: string;
+  startTime: string;
+  endTime: string;
+  location: string;
+  description: string | null;
+  status: ServiceStatus;
+  tasks: ChurchServiceTask[];
+  churchSettings?: ChurchSettings;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChristianRecommendation {
+  id: string;
+  christianId: string;
+  recommendationNumber: string;
+  purpose: string;
+  recipientName: string;
+  content: string;
+  issueDate: string;
+  validUntil: string | null;
+  status: string;
+  createdAt: string;
+  christian?: Christian;
+  churchSettings?: ChurchSettings;
+}
+
+export interface MarriageCertificate {
+  id: string;
+  christianId: string;
+  certificateNumber: string;
+  spouseFullName: string;
+  spousePhone: string | null;
+  marriageDate: string;
+  marriagePlace: string;
+  officiatingMinister: string;
+  witnessOneName: string;
+  witnessTwoName: string;
+  issueDate: string;
+  status: string;
+  createdAt: string;
+  christian?: Christian;
+  churchSettings?: ChurchSettings;
+}
+
+export interface ChristianNote {
+  id: string;
+  christianId: string;
+  title: string;
+  category: NoteCategory;
+  content: string;
+  createdAt: string;
+  author?: { firstName: string; lastName: string } | null;
+}
+
+export interface ChristianVisit {
+  id: string;
+  christianId: string;
+  visitDate: string;
+  visitType: VisitType;
+  assignedVisitorName: string;
+  assignedVisitorPhone: string | null;
+  location: string | null;
+  purpose: string;
+  outcomeNotes: string | null;
+  status: VisitStatus;
+  christian?: Christian;
+  createdAt: string;
+}
+
+export interface Homecell {
+  id: string;
+  name: string;
+  description: string | null;
+  location: string;
+  leaderName: string;
+  leaderPhone: string;
+  status: HomecellStatus;
+  memberCount?: number;
+  christians?: Christian[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChristianCertificate {
+  id: string;
+  christianId: string;
+  certificateNumber: string;
+  issueDate: string;
+  issuedBy: string | null;
+  certificateStatus: CertificateStatus;
+  reissuedFromId: string | null;
+  reissueReason: string | null;
+  reprintCount: number;
+  lastPrintedAt: string | null;
+  createdAt: string;
+  christian?: Christian;
+  churchSettings?: ChurchSettings;
+}
+
+export interface Christian {
+  id: string;
+  registrationNumber: string;
+  firstName: string;
+  lastName: string;
+  phoneNumber: string;
+  email: string | null;
+  timeYouHaveBeenHere: TimeHereOption;
+  gender: Gender;
+  homecellId: string | null;
+  homecell: Homecell | null;
+  profilePictureUrl: string | null;
+  isBaptized: boolean;
+  baptismDate: string | null;
+  baptizedBy: string | null;
+  baptismGodparent1: string | null;
+  baptismGodparent2: string | null;
+  baptismGodparent3: string | null;
+  isConfirmed: boolean;
+  confirmationDate: string | null;
+  confirmedBy: string | null;
+  confirmationGodparent1: string | null;
+  confirmationGodparent2: string | null;
+  confirmationGodparent3: string | null;
+  role: UserRole;
+  profileStatus: ProfileStatus;
+  isDeleted: boolean;
+  createdBy: string | null;
+  certificates?: ChristianCertificate[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChurchSettings {
+  id: string;
+  churchName: string;
+  churchLogoUrl: string | null;
+  churchAddress: string;
+  churchContactInfo: string;
+  authorizedLeaderName: string;
+  authorizedLeaderPosition: string;
+  certificateFooterText: string | null;
+  requireRegistrationApproval: boolean;
+  updatedAt: string;
+}
+
+export interface DashboardStats {
+  totalChristians: number;
+  activeChristians: number;
+  pendingRegistrations: number;
+  suspendedChristians: number;
+  inactiveChristians: number;
+  totalHomecells: number;
+  activeHomecells: number;
+  christiansThisMonth: number;
+  certificatesIssued: number;
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  };
+}
+
