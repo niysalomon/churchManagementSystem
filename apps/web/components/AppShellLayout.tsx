@@ -160,7 +160,7 @@ export function AppShellLayout({
               />
             ))}
 
-            {user.certificates && user.certificates.length > 0 && (
+            {isAdmin && user.certificates && user.certificates.length > 0 && (
               <NavLink
                 component={Link}
                 href={`/certificates/${user.certificates[0].id}`}

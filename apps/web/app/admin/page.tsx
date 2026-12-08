@@ -14,6 +14,7 @@ import {
   ThemeIcon,
   Title,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import {
   IconAward,
   IconCalendarEvent,
@@ -39,6 +40,7 @@ import { ServiceScheduleModal } from '@/components/ServiceScheduleModal';
 import { apiFetch, downloadPdfFile } from '@/services/api';
 import {
   Christian,
+  ChristianCertificate,
   ChristianVisit,
   ChurchService,
   DashboardStats,
@@ -76,6 +78,43 @@ export default function AdminDashboardPage() {
   const { data: visits } = useQuery({
     queryKey: ['all-visits'],
     queryFn: () => apiFetch<ChristianVisit[]>('/christians/visits/all'),
+  });
+
+  const { data: pendingCertificates } = useQuery({
+    queryKey: ['pending-certificates'],
+    queryFn: () => apiFetch<ChristianCertificate[]>('/certificates/pending'),
+  });
+
+  const approveCertMutation = useMutation({
+    mutationFn: (certId: string) =>
+      apiFetch<ChristianCertificate>(`/certificates/${certId}/approve`, {
+        method: 'POST',
+      }),
+    onSuccess: (cert) => {
+      notifications.show({
+        title: 'Certificate Approved',
+        message: `Certificate ${cert.certificateNumber} issued.`,
+        color: 'green',
+      });
+      queryClient.invalidateQueries({ queryKey: ['pending-certificates'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
+    },
+  });
+
+  const rejectCertMutation = useMutation({
+    mutationFn: (certId: string) =>
+      apiFetch(`/certificates/${certId}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }),
+    onSuccess: () => {
+      notifications.show({
+        title: 'Application Declined',
+        message: 'Certificate application has been declined.',
+        color: 'orange',
+      });
+      queryClient.invalidateQueries({ queryKey: ['pending-certificates'] });
+    },
   });
 
   const updateVisitStatus = useMutation({
@@ -437,10 +476,70 @@ export default function AdminDashboardPage() {
           </Grid.Col>
         </Grid>
 
-        {/* Pending Registration Approvals */}
+        {/* Pending Registration & Certificate Approvals */}
         <Grid className="no-print">
-          <Grid.Col span={12}>
-            <Card withBorder padding="lg" radius="md">
+          <Grid.Col span={{ base: 12, lg: 6 }}>
+            <Card withBorder padding="lg" radius="md" h="100%">
+              <Group justify="space-between" mb="md">
+                <Title order={4}>Pending Certificate Applications</Title>
+                <Badge color="amber" variant="light">
+                  {pendingCertificates?.length ?? 0} Pending
+                </Badge>
+              </Group>
+
+              {pendingCertificates && pendingCertificates.length > 0 ? (
+                <Stack gap="xs">
+                  {pendingCertificates.map((cert) => (
+                    <Group
+                      key={cert.id}
+                      justify="space-between"
+                      className="rounded-md border border-slate-200 p-3"
+                    >
+                      <div>
+                        <Text fw={600} size="sm">
+                          {cert.christian
+                            ? `${cert.christian.firstName} ${cert.christian.lastName}`
+                            : 'Christian'}
+                        </Text>
+                        <Text size="xs" c="dimmed">
+                          {cert.christian?.phoneNumber} • Applied{' '}
+                          {cert.appliedAt
+                            ? new Date(cert.appliedAt).toLocaleDateString()
+                            : new Date(cert.createdAt).toLocaleDateString()}
+                        </Text>
+                      </div>
+                      <Group gap="xs">
+                        <Button
+                          size="xs"
+                          color="green"
+                          loading={approveCertMutation.isPending}
+                          onClick={() => approveCertMutation.mutate(cert.id)}
+                        >
+                          Approve &amp; Issue
+                        </Button>
+                        <Button
+                          size="xs"
+                          color="red"
+                          variant="subtle"
+                          loading={rejectCertMutation.isPending}
+                          onClick={() => rejectCertMutation.mutate(cert.id)}
+                        >
+                          Decline
+                        </Button>
+                      </Group>
+                    </Group>
+                  ))}
+                </Stack>
+              ) : (
+                <Text size="sm" c="dimmed">
+                  No pending certificate applications at the moment.
+                </Text>
+              )}
+            </Card>
+          </Grid.Col>
+
+          <Grid.Col span={{ base: 12, lg: 6 }}>
+            <Card withBorder padding="lg" radius="md" h="100%">
               <Group justify="space-between" mb="md">
                 <Title order={4}>Pending Registration Approvals</Title>
                 <Button

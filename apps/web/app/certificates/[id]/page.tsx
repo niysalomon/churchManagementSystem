@@ -78,7 +78,7 @@ export default function CertificatePreviewPage() {
 
   if (isLoading || !cert || !cert.christian || !cert.churchSettings) {
     return (
-      <AppShellLayout>
+      <AppShellLayout requireAdmin>
         <Text c="dimmed">Loading certificate...</Text>
       </AppShellLayout>
     );
@@ -87,7 +87,7 @@ export default function CertificatePreviewPage() {
   const { christian, churchSettings } = cert;
 
   return (
-    <AppShellLayout>
+    <AppShellLayout requireAdmin>
       <Stack gap="md">
         <Group justify="space-between" className="no-print">
           <Group>
@@ -232,11 +232,13 @@ export default function CertificatePreviewPage() {
                         Certificate Issue Date:
                       </span>
                       <span className="text-slate-900">
-                        {new Date(cert.issueDate).toLocaleDateString('en-US', {
-                          year: 'numeric',
-                          month: 'long',
-                          day: 'numeric',
-                        })}
+                        {cert.issueDate
+                          ? new Date(cert.issueDate).toLocaleDateString('en-US', {
+                              year: 'numeric',
+                              month: 'long',
+                              day: 'numeric',
+                            })
+                          : '—'}
                       </span>
                     </div>
 

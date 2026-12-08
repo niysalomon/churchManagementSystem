@@ -39,9 +39,11 @@ export enum HomecellStatus {
 }
 
 export enum CertificateStatus {
+  PENDING = 'PENDING',
   ISSUED = 'ISSUED',
   REISSUED = 'REISSUED',
   REVOKED = 'REVOKED',
+  REJECTED = 'REJECTED',
 }
 
 export enum NoteCategory {
@@ -70,6 +72,22 @@ export enum ServiceStatus {
   COMPLETED = 'COMPLETED',
   CANCELLED = 'CANCELLED',
 }
+
+export enum ChurchGroup {
+  FATHERS_UNION = 'FATHERS_UNION',
+  MOTHERS_UNION = 'MOTHERS_UNION',
+  YOUTH_UNION = 'YOUTH_UNION',
+  QUEENS = 'QUEENS',
+  OTHERS = 'OTHERS',
+}
+
+export const CHURCH_GROUP_OPTIONS = [
+  { value: ChurchGroup.FATHERS_UNION, label: "Father's Union" },
+  { value: ChurchGroup.MOTHERS_UNION, label: "Mother's Union" },
+  { value: ChurchGroup.YOUTH_UNION, label: 'Youth Union' },
+  { value: ChurchGroup.QUEENS, label: 'Queens' },
+  { value: ChurchGroup.OTHERS, label: 'Others' },
+];
 
 export interface ChurchServiceTask {
   id: string;
@@ -173,8 +191,11 @@ export interface Homecell {
 export interface ChristianCertificate {
   id: string;
   christianId: string;
-  certificateNumber: string;
-  issueDate: string;
+  certificateNumber: string | null;
+  issueDate: string | null;
+  downloadExpiresAt: string | null;
+  appliedAt: string | null;
+  rejectionReason: string | null;
   issuedBy: string | null;
   certificateStatus: CertificateStatus;
   reissuedFromId: string | null;
@@ -210,6 +231,9 @@ export interface Christian {
   confirmationGodparent1: string | null;
   confirmationGodparent2: string | null;
   confirmationGodparent3: string | null;
+  hasGroup: boolean;
+  churchGroup: ChurchGroup | null;
+  otherGroupName: string | null;
   role: UserRole;
   profileStatus: ProfileStatus;
   isDeleted: boolean;

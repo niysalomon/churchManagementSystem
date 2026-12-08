@@ -26,11 +26,20 @@ export class ChristianCertificate {
   @JoinColumn({ name: 'christian_id' })
   christian: Christian;
 
-  @Column({ name: 'certificate_number', type: 'varchar', length: 40, unique: true })
-  certificateNumber: string;
+  @Column({ name: 'certificate_number', type: 'varchar', length: 40, nullable: true, unique: true })
+  certificateNumber: string | null;
 
-  @Column({ name: 'issue_date', type: 'datetime' })
-  issueDate: Date;
+  @Column({ name: 'issue_date', type: 'datetime', nullable: true })
+  issueDate: Date | null;
+
+  @Column({ name: 'download_expires_at', type: 'datetime', nullable: true })
+  downloadExpiresAt: Date | null;
+
+  @Column({ name: 'applied_at', type: 'datetime', nullable: true })
+  appliedAt: Date | null;
+
+  @Column({ name: 'rejection_reason', type: 'varchar', length: 255, nullable: true })
+  rejectionReason: string | null;
 
   @Column({ name: 'issued_by', type: 'char', length: 36, nullable: true })
   issuedBy: string | null;

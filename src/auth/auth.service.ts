@@ -105,6 +105,12 @@ export class AuthService {
       confirmationGodparent3: dto.isConfirmed
         ? dto.confirmationGodparent3?.trim() || null
         : null,
+      hasGroup: Boolean(dto.hasGroup),
+      churchGroup: dto.hasGroup ? dto.churchGroup || null : null,
+      otherGroupName:
+        dto.hasGroup && dto.churchGroup === 'OTHERS'
+          ? dto.otherGroupName?.trim() || null
+          : null,
       passwordHash,
       role: UserRole.CHRISTIAN,
       profileStatus: initialStatus,

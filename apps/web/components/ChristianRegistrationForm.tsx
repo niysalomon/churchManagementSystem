@@ -16,13 +16,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
 import React from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { ProfilePictureField } from '@/components/ProfilePictureField';
 import {
   ChristianRegistrationValues,
   christianRegistrationSchema,
 } from '@/schemas';
 import { apiFetch } from '@/services/api';
 import {
+  CHURCH_GROUP_OPTIONS,
+  ChurchGroup,
   Gender,
   Homecell,
   PaginatedResponse,
@@ -64,7 +65,6 @@ export function ChristianRegistrationForm({
       phoneNumber: '',
       email: '',
       gender: Gender.MALE,
-      profilePictureUrl: null,
       isBaptized: false,
       baptismDate: '',
       baptizedBy: '',
@@ -77,6 +77,9 @@ export function ChristianRegistrationForm({
       confirmationGodparent1: '',
       confirmationGodparent2: '',
       confirmationGodparent3: '',
+      hasGroup: false,
+      churchGroup: null,
+      otherGroupName: '',
       profileStatus: mode === 'admin' ? ProfileStatus.ACTIVE : undefined,
       role: UserRole.CHRISTIAN,
     },
@@ -84,6 +87,8 @@ export function ChristianRegistrationForm({
 
   const isBaptized = watch('isBaptized');
   const isConfirmed = watch('isConfirmed');
+  const hasGroup = watch('hasGroup');
+  const selectedGroup = watch('churchGroup');
 
   const homecellOptions = (homecellsData?.items || []).map((hc) => ({
     value: hc.id,
@@ -91,12 +96,15 @@ export function ChristianRegistrationForm({
   }));
 
   const handleFormSubmit = async (values: ChristianRegistrationValues) => {
-    await onSubmit({
-      ...values,
+    const basePayload: ChristianRegistrationValues = {
+      firstName: values.firstName,
+      lastName: values.lastName,
+      phoneNumber: values.phoneNumber,
       email: values.email?.trim() || null,
-      profilePictureUrl: values.profilePictureUrl || null,
-      role: UserRole.CHRISTIAN,
-      profileStatus: mode === 'admin' ? ProfileStatus.ACTIVE : undefined,
+      timeYouHaveBeenHere: values.timeYouHaveBeenHere,
+      gender: values.gender,
+      homecellId: values.homecellId,
+      isBaptized: Boolean(values.isBaptized),
       baptismDate: values.isBaptized ? values.baptismDate || null : null,
       baptizedBy: values.isBaptized ? values.baptizedBy?.trim() || null : null,
       baptismGodparent1: values.isBaptized
@@ -108,6 +116,7 @@ export function ChristianRegistrationForm({
       baptismGodparent3: values.isBaptized
         ? values.baptismGodparent3?.trim() || null
         : null,
+      isConfirmed: Boolean(values.isConfirmed),
       confirmationDate: values.isConfirmed
         ? values.confirmationDate || null
         : null,
@@ -123,24 +132,27 @@ export function ChristianRegistrationForm({
       confirmationGodparent3: values.isConfirmed
         ? values.confirmationGodparent3?.trim() || null
         : null,
-    });
+      hasGroup: Boolean(values.hasGroup),
+      churchGroup: values.hasGroup ? values.churchGroup || null : null,
+      otherGroupName:
+        values.hasGroup && values.churchGroup === ChurchGroup.OTHERS
+          ? values.otherGroupName?.trim() || null
+          : null,
+      password: values.password,
+      confirmPassword: values.confirmPassword,
+    };
+
+    if (mode === 'admin') {
+      basePayload.role = UserRole.CHRISTIAN;
+      basePayload.profileStatus = ProfileStatus.ACTIVE;
+    }
+
+    await onSubmit(basePayload);
   };
 
   return (
     <form onSubmit={handleSubmit(handleFormSubmit)}>
       <Stack gap="md">
-        <Controller
-          name="profilePictureUrl"
-          control={control}
-          render={({ field }) => (
-            <ProfilePictureField
-              value={field.value}
-              onChange={field.onChange}
-              initials="CH"
-            />
-          )}
-        />
-
         <Grid>
           <Grid.Col span={{ base: 12, sm: 6 }}>
             <TextInput
@@ -245,16 +257,16 @@ export function ChristianRegistrationForm({
           )}
         />
 
-        {/* Sacraments: Baptism & Confirmation */}
+        {/* Sacraments & Church Group */}
         <Card withBorder radius="md" padding="md" bg="slate.0">
           <Stack gap="sm">
             <div>
               <Text fw={600} size="sm">
-                Sacraments (Baptism &amp; Confirmation)
+                Sacraments &amp; Church Group
               </Text>
               <Text size="xs" c="dimmed">
-                Toggle if you have already received Christian Baptism or
-                Confirmation, then enter the date, minister, and 3 Godparents.
+                Toggle if you have received Baptism, Confirmation, or belong to
+                a parish group.
               </Text>
             </div>
 
@@ -376,6 +388,51 @@ export function ChristianRegistrationForm({
                   </Grid.Col>
                 </Grid>
               </Stack>
+            )}
+
+            <Divider />
+
+            <Controller
+              name="hasGroup"
+              control={control}
+              render={({ field }) => (
+                <Switch
+                  label="Belongs to a Church Group"
+                  checked={Boolean(field.value)}
+                  onChange={(e) => field.onChange(e.currentTarget.checked)}
+                />
+              )}
+            />
+
+            {hasGroup && (
+              <Grid>
+                <Grid.Col span={{ base: 12, sm: selectedGroup === ChurchGroup.OTHERS ? 6 : 12 }}>
+                  <Controller
+                    name="churchGroup"
+                    control={control}
+                    render={({ field }) => (
+                      <Select
+                        label="Select Group"
+                        placeholder="Choose church group"
+                        required
+                        data={CHURCH_GROUP_OPTIONS}
+                        value={field.value || null}
+                        onChange={field.onChange}
+                        error={errors.churchGroup?.message}
+                      />
+                    )}
+                  />
+                </Grid.Col>
+                {selectedGroup === ChurchGroup.OTHERS && (
+                  <Grid.Col span={{ base: 12, sm: 6 }}>
+                    <TextInput
+                      label="Other Group Name"
+                      placeholder="Enter group name"
+                      {...register('otherGroupName')}
+                    />
+                  </Grid.Col>
+                )}
+              </Grid>
             )}
           </Stack>
         </Card>

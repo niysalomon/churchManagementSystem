@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  ChurchGroup,
   Gender,
   HomecellStatus,
   ProfileStatus,
@@ -38,6 +39,9 @@ export const christianRegistrationSchema = z
     confirmationGodparent1: z.string().max(150).optional().nullable(),
     confirmationGodparent2: z.string().max(150).optional().nullable(),
     confirmationGodparent3: z.string().max(150).optional().nullable(),
+    hasGroup: z.boolean().optional(),
+    churchGroup: z.nativeEnum(ChurchGroup).optional().nullable(),
+    otherGroupName: z.string().max(150).optional().nullable(),
     password: z.string().min(8, 'Password must be at least 8 characters'),
     confirmPassword: z.string().min(8, 'Please confirm your password'),
     profileStatus: z.nativeEnum(ProfileStatus).optional(),
@@ -54,6 +58,10 @@ export const christianRegistrationSchema = z
   .refine((data) => !data.isConfirmed || Boolean(data.confirmationDate), {
     message: 'Please enter the confirmation date',
     path: ['confirmationDate'],
+  })
+  .refine((data) => !data.hasGroup || Boolean(data.churchGroup), {
+    message: 'Please select a church group',
+    path: ['churchGroup'],
   });
 
 export type ChristianRegistrationValues = z.infer<
@@ -89,6 +97,9 @@ export const updateProfileSchema = z
     confirmationGodparent1: z.string().max(150).optional().nullable(),
     confirmationGodparent2: z.string().max(150).optional().nullable(),
     confirmationGodparent3: z.string().max(150).optional().nullable(),
+    hasGroup: z.boolean().optional(),
+    churchGroup: z.nativeEnum(ChurchGroup).optional().nullable(),
+    otherGroupName: z.string().max(150).optional().nullable(),
   })
   .refine((data) => !data.isBaptized || Boolean(data.baptismDate), {
     message: 'Please enter the baptism date',
@@ -97,6 +108,10 @@ export const updateProfileSchema = z
   .refine((data) => !data.isConfirmed || Boolean(data.confirmationDate), {
     message: 'Please enter the confirmation date',
     path: ['confirmationDate'],
+  })
+  .refine((data) => !data.hasGroup || Boolean(data.churchGroup), {
+    message: 'Please select a church group',
+    path: ['churchGroup'],
   });
 
 export type UpdateProfileValues = z.infer<typeof updateProfileSchema>;

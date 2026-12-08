@@ -152,6 +152,35 @@ export class CertificatesController {
 
   // --- Registration Certificates ---
 
+  @Post('apply')
+  apply(@CurrentUser() user: AuthenticatedUser) {
+    return this.certificatesService.applyForCertificate(user.id);
+  }
+
+  @Get('pending')
+  @Roles(UserRole.ADMIN)
+  getPendingApplications() {
+    return this.certificatesService.findPendingApplications();
+  }
+
+  @Post(':id/approve')
+  @Roles(UserRole.ADMIN)
+  approveApplication(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.certificatesService.approveApplication(id, user.id);
+  }
+
+  @Post(':id/reject')
+  @Roles(UserRole.ADMIN)
+  rejectApplication(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ReissueCertificateDto,
+  ) {
+    return this.certificatesService.rejectApplication(id, dto.reason);
+  }
+
   @Post('christians/:christianId')
   @Roles(UserRole.ADMIN)
   generate(
@@ -174,6 +203,7 @@ export class CertificatesController {
   }
 
   @Get(':id')
+  @Roles(UserRole.ADMIN)
   getOne(
     @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: AuthenticatedUser,

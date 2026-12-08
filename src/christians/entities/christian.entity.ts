@@ -11,6 +11,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import {
+  ChurchGroup,
   Gender,
   ProfileStatus,
   TimeHereOption,
@@ -97,6 +98,20 @@ export class Christian {
 
   @Column({ name: 'confirmation_godparent_3', type: 'varchar', length: 150, nullable: true })
   confirmationGodparent3: string | null;
+
+  @Column({ name: 'has_group', type: 'boolean', default: false })
+  hasGroup: boolean;
+
+  @Column({
+    name: 'church_group',
+    type: 'enum',
+    enum: ChurchGroup,
+    nullable: true,
+  })
+  churchGroup: ChurchGroup | null;
+
+  @Column({ name: 'other_group_name', type: 'varchar', length: 150, nullable: true })
+  otherGroupName: string | null;
 
   @ManyToOne(() => Homecell, (homecell) => homecell.christians, {
     nullable: true,

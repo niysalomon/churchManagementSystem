@@ -39,9 +39,11 @@ export enum HomecellStatus {
 }
 
 export enum CertificateStatus {
+  PENDING = 'PENDING',
   ISSUED = 'ISSUED',
   REISSUED = 'REISSUED',
   REVOKED = 'REVOKED',
+  REJECTED = 'REJECTED',
 }
 
 export enum RecommendationStatus {
@@ -74,5 +76,13 @@ export enum ServiceStatus {
   SCHEDULED = 'SCHEDULED',
   COMPLETED = 'COMPLETED',
   CANCELLED = 'CANCELLED',
+}
+
+export enum ChurchGroup {
+  FATHERS_UNION = 'FATHERS_UNION',
+  MOTHERS_UNION = 'MOTHERS_UNION',
+  YOUTH_UNION = 'YOUTH_UNION',
+  QUEENS = 'QUEENS',
+  OTHERS = 'OTHERS',
 }
 

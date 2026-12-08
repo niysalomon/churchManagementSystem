@@ -42,8 +42,10 @@ import {
 import { ProfilePictureField } from '@/components/ProfilePictureField';
 import { apiFetch, downloadPdfFile } from '@/services/api';
 import {
+  CHURCH_GROUP_OPTIONS,
   Christian,
   ChristianCertificate,
+  ChurchGroup,
   Gender,
   Homecell,
   PaginatedResponse,
@@ -82,6 +84,9 @@ export default function AdminChristianDetailsPage() {
     confirmationGodparent1: '',
     confirmationGodparent2: '',
     confirmationGodparent3: '',
+    hasGroup: false,
+    churchGroup: null as ChurchGroup | null,
+    otherGroupName: '',
     profileStatus: ProfileStatus.ACTIVE,
     role: UserRole.CHRISTIAN,
   });
@@ -127,6 +132,9 @@ export default function AdminChristianDetailsPage() {
         confirmationGodparent1: christian.confirmationGodparent1 || '',
         confirmationGodparent2: christian.confirmationGodparent2 || '',
         confirmationGodparent3: christian.confirmationGodparent3 || '',
+        hasGroup: Boolean(christian.hasGroup),
+        churchGroup: christian.churchGroup || null,
+        otherGroupName: christian.otherGroupName || '',
         profileStatus: christian.profileStatus,
         role: christian.role,
       });
@@ -170,6 +178,14 @@ export default function AdminChristianDetailsPage() {
           confirmationGodparent3: formState.isConfirmed
             ? formState.confirmationGodparent3.trim() || null
             : null,
+          hasGroup: formState.hasGroup,
+          churchGroup: formState.hasGroup
+            ? formState.churchGroup || null
+            : null,
+          otherGroupName:
+            formState.hasGroup && formState.churchGroup === ChurchGroup.OTHERS
+              ? formState.otherGroupName.trim() || null
+              : null,
         }),
       }),
     onSuccess: () => {
@@ -205,6 +221,22 @@ export default function AdminChristianDetailsPage() {
       });
       queryClient.invalidateQueries({ queryKey: ['christian', id] });
       queryClient.invalidateQueries({ queryKey: ['christians'] });
+    },
+  });
+
+  const approveCertMutation = useMutation({
+    mutationFn: (certId: string) =>
+      apiFetch<ChristianCertificate>(`/certificates/${certId}/approve`, {
+        method: 'POST',
+      }),
+    onSuccess: (cert) => {
+      notifications.show({
+        title: 'Certificate Approved',
+        message: `Certificate ${cert.certificateNumber} issued.`,
+        color: 'green',
+      });
+      queryClient.invalidateQueries({ queryKey: ['christian', id] });
+      queryClient.invalidateQueries({ queryKey: ['pending-certificates'] });
     },
   });
 
@@ -456,6 +488,20 @@ export default function AdminChristianDetailsPage() {
                   </Text>
                 )}
             </Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}>
+              <Text size="xs" c="dimmed">
+                Church Group
+              </Text>
+              <Text fw={500}>
+                {christian.hasGroup && christian.churchGroup
+                  ? christian.churchGroup === ChurchGroup.OTHERS
+                    ? `Others${christian.otherGroupName ? ` (${christian.otherGroupName})` : ''}`
+                    : CHURCH_GROUP_OPTIONS.find(
+                        (o) => o.value === christian.churchGroup,
+                      )?.label || christian.churchGroup
+                  : 'None'}
+              </Text>
+            </Grid.Col>
           </Grid>
         </Card>
 
@@ -478,14 +524,17 @@ export default function AdminChristianDetailsPage() {
                 {christian.certificates.map((cert) => (
                   <Table.Tr key={cert.id}>
                     <Table.Td className="font-mono font-semibold">
-                      {cert.certificateNumber}
+                      {cert.certificateNumber || 'Pending Approval'}
                     </Table.Td>
                     <Table.Td>
                       <Badge
                         color={
-                          cert.certificateStatus === 'REVOKED'
+                          cert.certificateStatus === 'REVOKED' ||
+                          cert.certificateStatus === 'REJECTED'
                             ? 'red'
-                            : 'indigo'
+                            : cert.certificateStatus === 'PENDING'
+                              ? 'yellow'
+                              : 'indigo'
                         }
                         variant="light"
                       >
@@ -493,33 +542,51 @@ export default function AdminChristianDetailsPage() {
                       </Badge>
                     </Table.Td>
                     <Table.Td>
-                      {new Date(cert.issueDate).toLocaleDateString()}
+                      {cert.issueDate
+                        ? new Date(cert.issueDate).toLocaleDateString()
+                        : '—'}
                     </Table.Td>
                     <Table.Td>{cert.reprintCount}</Table.Td>
                     <Table.Td ta="right">
-                      <Group justify="flex-end" gap="xs">
-                        <Button
-                          component={Link}
-                          href={`/certificates/${cert.id}`}
-                          size="xs"
-                          variant="light"
-                        >
-                          Preview & Print
-                        </Button>
+                      {cert.certificateStatus === 'PENDING' ? (
                         <Button
                           size="xs"
-                          variant="outline"
-                          leftSection={<IconDownload size={14} />}
-                          onClick={() =>
-                            downloadPdfFile(
-                              `/certificates/${cert.id}/pdf`,
-                              `${cert.certificateNumber}.pdf`,
-                            )
-                          }
+                          color="green"
+                          loading={approveCertMutation.isPending}
+                          onClick={() => approveCertMutation.mutate(cert.id)}
                         >
-                          PDF
+                          Approve &amp; Issue
                         </Button>
-                      </Group>
+                      ) : cert.certificateStatus === 'ISSUED' ||
+                        cert.certificateStatus === 'REISSUED' ? (
+                        <Group justify="flex-end" gap="xs">
+                          <Button
+                            component={Link}
+                            href={`/certificates/${cert.id}`}
+                            size="xs"
+                            variant="light"
+                          >
+                            Preview &amp; Print
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            leftSection={<IconDownload size={14} />}
+                            onClick={() =>
+                              downloadPdfFile(
+                                `/certificates/${cert.id}/pdf`,
+                                `${cert.certificateNumber || 'certificate'}.pdf`,
+                              )
+                            }
+                          >
+                            PDF
+                          </Button>
+                        </Group>
+                      ) : (
+                        <Text size="xs" c="dimmed">
+                          {cert.rejectionReason || 'Unavailable'}
+                        </Text>
+                      )}
                     </Table.Td>
                   </Table.Tr>
                 ))}
@@ -777,6 +844,59 @@ export default function AdminChristianDetailsPage() {
                   </Grid.Col>
                 </Grid>
               </Stack>
+            )}
+            <Switch
+              label="Belongs to a Church Group"
+              checked={formState.hasGroup}
+              onChange={(e) => {
+                const checked = e.currentTarget.checked;
+                setFormState({
+                  ...formState,
+                  hasGroup: checked,
+                  churchGroup: checked ? formState.churchGroup : null,
+                  otherGroupName: checked ? formState.otherGroupName : '',
+                });
+              }}
+            />
+            {formState.hasGroup && (
+              <Grid>
+                <Grid.Col
+                  span={formState.churchGroup === ChurchGroup.OTHERS ? 6 : 12}
+                >
+                  <Select
+                    label="Select Group"
+                    placeholder="Choose a church group"
+                    required
+                    data={CHURCH_GROUP_OPTIONS}
+                    value={formState.churchGroup}
+                    onChange={(val) =>
+                      setFormState({
+                        ...formState,
+                        churchGroup: (val as ChurchGroup) || null,
+                        otherGroupName:
+                          val === ChurchGroup.OTHERS
+                            ? formState.otherGroupName
+                            : '',
+                      })
+                    }
+                  />
+                </Grid.Col>
+                {formState.churchGroup === ChurchGroup.OTHERS && (
+                  <Grid.Col span={6}>
+                    <TextInput
+                      label="Other Group Name"
+                      placeholder="Specify group name"
+                      value={formState.otherGroupName}
+                      onChange={(e) =>
+                        setFormState({
+                          ...formState,
+                          otherGroupName: e.currentTarget.value,
+                        })
+                      }
+                    />
+                  </Grid.Col>
+                )}
+              </Grid>
             )}
             <Divider />
             <Group justify="flex-end">

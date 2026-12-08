@@ -10,6 +10,7 @@ import * as argon2 from 'argon2';
 import { Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import {
+  ChurchGroup,
   NoteCategory,
   ProfileStatus,
   UserRole,
@@ -136,6 +137,12 @@ export class ChristiansService {
       confirmationGodparent3: dto.isConfirmed
         ? dto.confirmationGodparent3?.trim() || null
         : null,
+      hasGroup: Boolean(dto.hasGroup),
+      churchGroup: dto.hasGroup ? dto.churchGroup || null : null,
+      otherGroupName:
+        dto.hasGroup && dto.churchGroup === ChurchGroup.OTHERS
+          ? dto.otherGroupName?.trim() || null
+          : null,
       passwordHash,
       role: UserRole.CHRISTIAN,
       profileStatus: ProfileStatus.ACTIVE,
@@ -234,6 +241,9 @@ export class ChristiansService {
       confirmationGodparent1?: string | null;
       confirmationGodparent2?: string | null;
       confirmationGodparent3?: string | null;
+      hasGroup?: boolean;
+      churchGroup?: ChurchGroup | null;
+      otherGroupName?: string | null;
     },
   ) {
     if (dto.isBaptized !== undefined) {
@@ -283,6 +293,28 @@ export class ChristiansService {
       if (dto.confirmationGodparent3 !== undefined)
         christian.confirmationGodparent3 =
           dto.confirmationGodparent3?.trim() || null;
+    }
+
+    if (dto.hasGroup !== undefined) {
+      christian.hasGroup = dto.hasGroup;
+      if (!dto.hasGroup) {
+        christian.churchGroup = null;
+        christian.otherGroupName = null;
+      }
+    }
+    if (christian.hasGroup) {
+      if (dto.churchGroup !== undefined) {
+        christian.churchGroup = dto.churchGroup || null;
+        if (christian.churchGroup !== ChurchGroup.OTHERS) {
+          christian.otherGroupName = null;
+        }
+      }
+      if (
+        dto.otherGroupName !== undefined &&
+        christian.churchGroup === ChurchGroup.OTHERS
+      ) {
+        christian.otherGroupName = dto.otherGroupName?.trim() || null;
+      }
     }
   }
 

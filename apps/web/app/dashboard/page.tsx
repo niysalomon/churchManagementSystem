@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -11,13 +12,16 @@ import {
   ThemeIcon,
   Title,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import {
   IconAward,
+  IconClockHour4,
   IconDownload,
   IconHomeHeart,
+  IconSend,
   IconUser,
 } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import React from 'react';
 import { AppShellLayout } from '@/components/AppShellLayout';
@@ -36,8 +40,21 @@ const STATUS_COLORS: Record<ProfileStatus, string> = {
   [ProfileStatus.SUSPENDED]: 'red',
 };
 
+function getDownloadExpiryDate(cert: ChristianCertificate): Date | null {
+  if (cert.downloadExpiresAt) {
+    return new Date(cert.downloadExpiresAt);
+  }
+  if (cert.issueDate) {
+    const d = new Date(cert.issueDate);
+    d.setMonth(d.getMonth() + 6);
+    return d;
+  }
+  return null;
+}
+
 export default function ChristianDashboardPage() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
 
   const { data: certificates } = useQuery({
     queryKey: ['my-certificates', user?.id],
@@ -46,11 +63,44 @@ export default function ChristianDashboardPage() {
     enabled: !!user?.id,
   });
 
-  const activeCert = certificates?.find(
+  const applyMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<ChristianCertificate>('/certificates/apply', {
+        method: 'POST',
+      }),
+    onSuccess: () => {
+      notifications.show({
+        title: 'Application Submitted',
+        message:
+          'Your certificate request has been sent to the church administrator for approval.',
+        color: 'green',
+      });
+      queryClient.invalidateQueries({ queryKey: ['my-certificates', user?.id] });
+    },
+    onError: (err) => {
+      notifications.show({
+        title: 'Application Failed',
+        message: err instanceof Error ? err.message : 'Unable to apply',
+        color: 'red',
+      });
+    },
+  });
+
+  const pendingCert = certificates?.find(
+    (c) => c.certificateStatus === CertificateStatus.PENDING,
+  );
+  const latestIssued = certificates?.find(
     (c) =>
       c.certificateStatus === CertificateStatus.ISSUED ||
       c.certificateStatus === CertificateStatus.REISSUED,
   );
+  const latestRejected = certificates?.find(
+    (c) => c.certificateStatus === CertificateStatus.REJECTED,
+  );
+
+  const expiryDate = latestIssued ? getDownloadExpiryDate(latestIssued) : null;
+  const isExpired = expiryDate ? Date.now() > expiryDate.getTime() : true;
+  const canDownload = Boolean(latestIssued && !isExpired);
 
   return (
     <AppShellLayout>
@@ -141,42 +191,90 @@ export default function ChristianDashboardPage() {
                 </ThemeIcon>
                 <Title order={4}>Registration Certificate</Title>
               </Group>
-              {activeCert ? (
+
+              {canDownload && latestIssued ? (
                 <Stack gap="sm">
+                  <Badge color="green" variant="light" w="fit-content">
+                    Approved &amp; Available
+                  </Badge>
                   <Text size="sm">
                     <strong>Certificate No:</strong>{' '}
-                    {activeCert.certificateNumber}
+                    {latestIssued.certificateNumber}
                   </Text>
                   <Text size="sm">
                     <strong>Issued:</strong>{' '}
-                    {new Date(activeCert.issueDate).toLocaleDateString()}
+                    {latestIssued.issueDate
+                      ? new Date(latestIssued.issueDate).toLocaleDateString()
+                      : '-'}
                   </Text>
-                  <Group grow>
-                    <Button
-                      component={Link}
-                      href={`/certificates/${activeCert.id}`}
-                      variant="light"
-                    >
-                      Preview
-                    </Button>
-                    <Button
-                      leftSection={<IconDownload size={16} />}
-                      onClick={() =>
-                        downloadPdfFile(
-                          `/certificates/${activeCert.id}/pdf`,
-                          `${activeCert.certificateNumber}.pdf`,
-                        )
-                      }
-                    >
-                      PDF
-                    </Button>
-                  </Group>
+                  {expiryDate && (
+                    <Text size="xs" c="dimmed">
+                      Download available until{' '}
+                      <strong>{expiryDate.toLocaleDateString()}</strong> (6
+                      months from issuance).
+                    </Text>
+                  )}
+                  <Button
+                    leftSection={<IconDownload size={16} />}
+                    fullWidth
+                    onClick={() =>
+                      downloadPdfFile(
+                        `/certificates/${latestIssued.id}/pdf`,
+                        `${latestIssued.certificateNumber || 'certificate'}.pdf`,
+                      )
+                    }
+                  >
+                    Download Certificate PDF
+                  </Button>
+                </Stack>
+              ) : pendingCert ? (
+                <Stack gap="sm">
+                  <Badge
+                    color="yellow"
+                    variant="light"
+                    leftSection={<IconClockHour4 size={12} />}
+                    w="fit-content"
+                  >
+                    Pending Admin Approval
+                  </Badge>
+                  <Text size="sm" c="dimmed">
+                    Applied on{' '}
+                    {pendingCert.appliedAt
+                      ? new Date(pendingCert.appliedAt).toLocaleDateString()
+                      : new Date(pendingCert.createdAt).toLocaleDateString()}
+                    . You will be able to download your certificate PDF once an
+                    administrator approves it.
+                  </Text>
                 </Stack>
               ) : (
-                <Text size="sm" c="dimmed">
-                  Your registration certificate has not been issued yet. Please
-                  contact a church administrator.
-                </Text>
+                <Stack gap="sm">
+                  {latestIssued && isExpired && (
+                    <Alert color="orange" variant="light">
+                      Your 6-month certificate download window expired on{' '}
+                      {expiryDate?.toLocaleDateString()}. Apply again if you
+                      need a new download approval.
+                    </Alert>
+                  )}
+                  {!latestIssued && latestRejected && (
+                    <Alert color="red" variant="light">
+                      Previous request declined:{' '}
+                      {latestRejected.rejectionReason || 'Contact parish office'}
+                    </Alert>
+                  )}
+                  <Text size="sm" c="dimmed">
+                    Apply for your official Christian Registration Certificate.
+                    Once approved by an administrator, it will be available to
+                    download for 6 months.
+                  </Text>
+                  <Button
+                    leftSection={<IconSend size={16} />}
+                    loading={applyMutation.isPending}
+                    onClick={() => applyMutation.mutate()}
+                    fullWidth
+                  >
+                    Apply for Certificate
+                  </Button>
+                </Stack>
               )}
             </Card>
           </Grid.Col>
@@ -185,4 +283,3 @@ export default function ChristianDashboardPage() {
     </AppShellLayout>
   );
 }
-

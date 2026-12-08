@@ -38,6 +38,23 @@ export class CertificatesService {
     private readonly pdfService: CertificatePdfService,
   ) {}
 
+  private computeDownloadExpiresAt(issueDate: Date): Date {
+    const expires = new Date(issueDate);
+    expires.setMonth(expires.getMonth() + 6);
+    return expires;
+  }
+
+  private isDownloadExpired(cert: ChristianCertificate): boolean {
+    if (cert.downloadExpiresAt) {
+      return Date.now() > new Date(cert.downloadExpiresAt).getTime();
+    }
+    if (cert.issueDate) {
+      const fallback = this.computeDownloadExpiresAt(new Date(cert.issueDate));
+      return Date.now() > fallback.getTime();
+    }
+    return true;
+  }
+
   private async ensureActiveChristian(christianId: string): Promise<Christian> {
     const christian = await this.christiansRepo.findOne({
       where: { id: christianId, isDeleted: false },
@@ -54,8 +71,111 @@ export class CertificatesService {
     return christian;
   }
 
+  async applyForCertificate(christianId: string) {
+    await this.ensureActiveChristian(christianId);
+
+    const existingPending = await this.certRepo.findOne({
+      where: { christianId, certificateStatus: CertificateStatus.PENDING },
+    });
+    if (existingPending) {
+      throw new BadRequestException(
+        'Your certificate application is already pending administrator approval',
+      );
+    }
+
+    const existingIssued = await this.certRepo.findOne({
+      where: [
+        { christianId, certificateStatus: CertificateStatus.ISSUED },
+        { christianId, certificateStatus: CertificateStatus.REISSUED },
+      ],
+      order: { createdAt: 'DESC' },
+    });
+
+    if (existingIssued && !this.isDownloadExpired(existingIssued)) {
+      throw new BadRequestException(
+        'You already have an approved registration certificate available for download',
+      );
+    }
+
+    const application = this.certRepo.create({
+      id: uuidv4(),
+      christianId,
+      certificateNumber: null,
+      issueDate: null,
+      downloadExpiresAt: null,
+      appliedAt: new Date(),
+      issuedBy: null,
+      certificateStatus: CertificateStatus.PENDING,
+      reprintCount: 0,
+    });
+
+    return this.certRepo.save(application);
+  }
+
+  async findPendingApplications() {
+    return this.certRepo.find({
+      where: { certificateStatus: CertificateStatus.PENDING },
+      relations: ['christian', 'christian.homecell'],
+      order: { appliedAt: 'ASC', createdAt: 'ASC' },
+    });
+  }
+
+  async approveApplication(id: string, adminId: string) {
+    const cert = await this.certRepo.findOne({ where: { id } });
+    if (!cert) {
+      throw new NotFoundException('Certificate application not found');
+    }
+    if (cert.certificateStatus !== CertificateStatus.PENDING) {
+      throw new BadRequestException(
+        'Only pending certificate applications can be approved',
+      );
+    }
+
+    await this.ensureActiveChristian(cert.christianId);
+
+    const issueDate = new Date();
+    cert.certificateNumber = await generateYearlyCode(
+      this.certRepo,
+      'certificateNumber',
+      'CHC',
+    );
+    cert.issueDate = issueDate;
+    cert.downloadExpiresAt = this.computeDownloadExpiresAt(issueDate);
+    cert.issuedBy = adminId;
+    cert.certificateStatus = CertificateStatus.ISSUED;
+    cert.rejectionReason = null;
+
+    await this.certRepo.save(cert);
+    return this.findById(cert.id);
+  }
+
+  async rejectApplication(id: string, reason?: string) {
+    const cert = await this.certRepo.findOne({ where: { id } });
+    if (!cert) {
+      throw new NotFoundException('Certificate application not found');
+    }
+    if (cert.certificateStatus !== CertificateStatus.PENDING) {
+      throw new BadRequestException(
+        'Only pending certificate applications can be rejected',
+      );
+    }
+
+    cert.certificateStatus = CertificateStatus.REJECTED;
+    cert.rejectionReason = reason?.trim() || 'Application declined by administrator';
+    return this.certRepo.save(cert);
+  }
+
   async generateForChristian(christianId: string, adminId: string) {
     const christian = await this.ensureActiveChristian(christianId);
+
+    // If there is a pending application, approve it directly
+    const pending = await this.certRepo.findOne({
+      where: { christianId, certificateStatus: CertificateStatus.PENDING },
+      order: { createdAt: 'DESC' },
+    });
+    if (pending) {
+      return this.approveApplication(pending.id, adminId);
+    }
 
     const existingActive = await this.certRepo.findOne({
       where: [
@@ -74,12 +194,15 @@ export class CertificatesService {
       'certificateNumber',
       'CHC',
     );
+    const issueDate = new Date();
 
     const certificate = this.certRepo.create({
       id: uuidv4(),
       christianId: christian.id,
       certificateNumber,
-      issueDate: new Date(),
+      issueDate,
+      downloadExpiresAt: this.computeDownloadExpiresAt(issueDate),
+      appliedAt: issueDate,
       issuedBy: adminId,
       certificateStatus: CertificateStatus.ISSUED,
       reprintCount: 0,
@@ -159,12 +282,14 @@ export class CertificatesService {
       'certificateNumber',
       'CHC',
     );
+    const issueDate = new Date();
 
     const reissued = this.certRepo.create({
       id: uuidv4(),
       christianId: oldCert.christianId,
       certificateNumber: newNumber,
-      issueDate: new Date(),
+      issueDate,
+      downloadExpiresAt: this.computeDownloadExpiresAt(issueDate),
       issuedBy: adminId,
       certificateStatus: CertificateStatus.REISSUED,
       reissuedFromId: oldCert.id,
@@ -197,14 +322,32 @@ export class CertificatesService {
         'Certificates for deleted records cannot be downloaded',
       );
     }
+    if (
+      certWithSettings.certificateStatus !== CertificateStatus.ISSUED &&
+      certWithSettings.certificateStatus !== CertificateStatus.REISSUED
+    ) {
+      throw new BadRequestException(
+        'This certificate has not been approved/issued for download yet',
+      );
+    }
+
     const { churchSettings, ...certEntity } = certWithSettings;
+    if (
+      role !== UserRole.ADMIN &&
+      this.isDownloadExpired(certEntity as ChristianCertificate)
+    ) {
+      throw new ForbiddenException(
+        'The 6-month download period for this certificate has expired',
+      );
+    }
+
     const buffer = await this.pdfService.generatePdfBuffer(
       certEntity as ChristianCertificate,
       churchSettings,
     );
     return {
       buffer,
-      filename: `${certEntity.certificateNumber}.pdf`,
+      filename: `${certEntity.certificateNumber || 'certificate'}.pdf`,
     };
   }
 

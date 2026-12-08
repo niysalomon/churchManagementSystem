@@ -10,6 +10,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import {
+  ChurchGroup,
   Gender,
   ProfileStatus,
   TimeHereOption,
@@ -121,6 +122,21 @@ export class AdminUpdateChristianDto {
   @IsString()
   @MaxLength(150)
   confirmationGodparent3?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  hasGroup?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? null : value))
+  @IsEnum(ChurchGroup)
+  churchGroup?: ChurchGroup | null;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? null : value))
+  @IsString()
+  @MaxLength(150)
+  otherGroupName?: string | null;
 
   @IsOptional()
   @IsEnum(ProfileStatus)

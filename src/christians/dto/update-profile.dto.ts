@@ -9,7 +9,7 @@ import {
   IsUUID,
   MaxLength,
 } from 'class-validator';
-import { Gender, TimeHereOption } from '../../common/enums/domain.enums';
+import { ChurchGroup, Gender, TimeHereOption } from '../../common/enums/domain.enums';
 
 export class UpdateProfileDto {
   @IsOptional()
@@ -116,4 +116,19 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(150)
   confirmationGodparent3?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  hasGroup?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? null : value))
+  @IsEnum(ChurchGroup)
+  churchGroup?: ChurchGroup | null;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? null : value))
+  @IsString()
+  @MaxLength(150)
+  otherGroupName?: string | null;
 }

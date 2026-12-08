@@ -301,11 +301,14 @@ export class CertificatePdfService {
 
       const rows: [string, string][] = [
         ['Christian Registration No.', christian.registrationNumber],
-        ['Certificate Serial No.', certificate.certificateNumber],
+        ['Certificate Serial No.', certificate.certificateNumber || '—'],
         ['Gender', christian.gender === 'MALE' ? 'Male' : 'Female'],
         ['Assigned Homecell', christian.homecell?.name || 'Unassigned'],
         ['Registration Date', this.formatDate(christian.createdAt)],
-        ['Certificate Issue Date', this.formatDate(certificate.issueDate)],
+        [
+          'Certificate Issue Date',
+          certificate.issueDate ? this.formatDate(certificate.issueDate) : '—',
+        ],
       ];
 
       let rowY = y + 20;

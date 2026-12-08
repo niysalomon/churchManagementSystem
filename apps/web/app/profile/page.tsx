@@ -35,6 +35,8 @@ import {
 } from '@/schemas';
 import { apiFetch } from '@/services/api';
 import {
+  CHURCH_GROUP_OPTIONS,
+  ChurchGroup,
   Gender,
   Homecell,
   PaginatedResponse,
@@ -87,12 +89,17 @@ export default function ProfilePage() {
         confirmationGodparent1: user.confirmationGodparent1 || '',
         confirmationGodparent2: user.confirmationGodparent2 || '',
         confirmationGodparent3: user.confirmationGodparent3 || '',
+        hasGroup: Boolean(user.hasGroup),
+        churchGroup: user.churchGroup || null,
+        otherGroupName: user.otherGroupName || '',
       });
     }
   }, [user, profileForm]);
 
   const editIsBaptized = profileForm.watch('isBaptized');
   const editIsConfirmed = profileForm.watch('isConfirmed');
+  const editHasGroup = profileForm.watch('hasGroup');
+  const editChurchGroup = profileForm.watch('churchGroup');
 
   const handleProfileSave = async (values: UpdateProfileValues) => {
     try {
@@ -130,6 +137,12 @@ export default function ProfilePage() {
           confirmationGodparent3: values.isConfirmed
             ? values.confirmationGodparent3?.trim() || null
             : null,
+          hasGroup: Boolean(values.hasGroup),
+          churchGroup: values.hasGroup ? values.churchGroup || null : null,
+          otherGroupName:
+            values.hasGroup && values.churchGroup === ChurchGroup.OTHERS
+              ? values.otherGroupName?.trim() || null
+              : null,
         }),
       });
       await refreshUser();
@@ -196,19 +209,27 @@ export default function ProfilePage() {
             <Card withBorder padding="xl" radius="md">
               <Group justify="space-between" mb="md">
                 <Group>
-                  <Avatar
-                    src={user?.profilePictureUrl || undefined}
-                    size={56}
-                    radius="md"
-                    color="indigo"
+                  <button
+                    type="button"
+                    onClick={openEdit}
+                    title="Click to edit profile photo"
+                    className="cursor-pointer rounded-xl border-0 bg-transparent p-0 transition hover:opacity-85"
                   >
-                    {user?.firstName?.[0]}
-                    {user?.lastName?.[0]}
-                  </Avatar>
+                    <Avatar
+                      src={user?.profilePictureUrl || undefined}
+                      size={88}
+                      radius="md"
+                      color="indigo"
+                      className="border border-slate-200"
+                    >
+                      {user?.firstName?.[0]}
+                      {user?.lastName?.[0]}
+                    </Avatar>
+                  </button>
                   <div>
                     <Title order={4}>Personal Information</Title>
                     <Text size="xs" c="dimmed">
-                      {user?.firstName} {user?.lastName}
+                      {user?.firstName} {user?.lastName} • Click photo to edit
                     </Text>
                   </div>
                 </Group>
@@ -347,6 +368,20 @@ export default function ProfilePage() {
                           .join(', ')}
                       </Text>
                     )}
+                </Grid.Col>
+                <Grid.Col span={6}>
+                  <Text size="xs" c="dimmed">
+                    Church Group
+                  </Text>
+                  <Text fw={500}>
+                    {user?.hasGroup && user.churchGroup
+                      ? user.churchGroup === ChurchGroup.OTHERS
+                        ? `Others${user.otherGroupName ? ` (${user.otherGroupName})` : ''}`
+                        : CHURCH_GROUP_OPTIONS.find(
+                            (o) => o.value === user.churchGroup,
+                          )?.label || user.churchGroup
+                      : 'None'}
+                  </Text>
                 </Grid.Col>
               </Grid>
             </Card>
@@ -614,6 +649,63 @@ export default function ProfilePage() {
                     </Grid.Col>
                   </Grid>
                 </Stack>
+              )}
+
+              <Controller
+                name="hasGroup"
+                control={profileForm.control}
+                render={({ field }) => (
+                  <Switch
+                    label="Belongs to a Church Group"
+                    checked={Boolean(field.value)}
+                    onChange={(e) => {
+                      const checked = e.currentTarget.checked;
+                      field.onChange(checked);
+                      if (!checked) {
+                        profileForm.setValue('churchGroup', null);
+                        profileForm.setValue('otherGroupName', '');
+                      }
+                    }}
+                  />
+                )}
+              />
+
+              {editHasGroup && (
+                <Grid>
+                  <Grid.Col
+                    span={editChurchGroup === ChurchGroup.OTHERS ? 6 : 12}
+                  >
+                    <Controller
+                      name="churchGroup"
+                      control={profileForm.control}
+                      render={({ field }) => (
+                        <Select
+                          label="Select Group"
+                          placeholder="Choose a church group"
+                          required
+                          data={CHURCH_GROUP_OPTIONS}
+                          value={field.value || null}
+                          onChange={(val) => {
+                            field.onChange((val as ChurchGroup) || null);
+                            if (val !== ChurchGroup.OTHERS) {
+                              profileForm.setValue('otherGroupName', '');
+                            }
+                          }}
+                          error={profileForm.formState.errors.churchGroup?.message}
+                        />
+                      )}
+                    />
+                  </Grid.Col>
+                  {editChurchGroup === ChurchGroup.OTHERS && (
+                    <Grid.Col span={6}>
+                      <TextInput
+                        label="Other Group Name"
+                        placeholder="Specify group name"
+                        {...profileForm.register('otherGroupName')}
+                      />
+                    </Grid.Col>
+                  )}
+                </Grid>
               )}
 
               <Divider />

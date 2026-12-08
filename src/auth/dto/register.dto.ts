@@ -11,7 +11,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { Gender, TimeHereOption } from '../../common/enums/domain.enums';
+import { ChurchGroup, Gender, TimeHereOption } from '../../common/enums/domain.enums';
 
 export class RegisterDto {
   @IsString()
@@ -115,6 +115,21 @@ export class RegisterDto {
   @IsString()
   @MaxLength(150)
   confirmationGodparent3?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  hasGroup?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? null : value))
+  @IsEnum(ChurchGroup)
+  churchGroup?: ChurchGroup | null;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? null : value))
+  @IsString()
+  @MaxLength(150)
+  otherGroupName?: string | null;
 
   @IsString()
   @MinLength(8)
