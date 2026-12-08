@@ -13,9 +13,11 @@ import {
   ThemeIcon,
   Title,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import {
   IconAward,
   IconBook,
+  IconBuilding,
   IconBuildingChurch,
   IconClock,
   IconCompass,
@@ -34,11 +36,15 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
+import { FacilityBookingModal } from '@/components/FacilityBookingModal';
+import { FacilityCard } from '@/components/FacilityCard';
 import { UpcomingEventsSection } from '@/components/UpcomingEventsSection';
 import { useAuth } from '@/hooks/useAuth';
 import { apiFetch } from '@/services/api';
 import {
+  ChurchFacility,
   ChurchSettings,
   Homecell,
   PaginatedResponse,
@@ -93,7 +99,11 @@ const PARISH_ANNOUNCEMENTS = [
 
 export default function HomePage() {
   const { user } = useAuth();
+  const router = useRouter();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [selectedFacility, setSelectedFacility] =
+    useState<ChurchFacility | null>(null);
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
 
   const { data: settings } = useQuery({
     queryKey: ['public-church-settings'],
@@ -113,6 +123,27 @@ export default function HomePage() {
     queryFn: () => apiFetch<UpcomingEvent[]>('/upcoming-events'),
   });
 
+  const { data: facilities = [] } = useQuery({
+    queryKey: ['public-facilities'],
+    queryFn: () => apiFetch<ChurchFacility[]>('/facilities'),
+  });
+
+  const handleBookFacility = (facility: ChurchFacility) => {
+    if (!user) {
+      notifications.show({
+        title: 'Login Required',
+        message: 'Please sign in first to book a church facility.',
+        color: 'indigo',
+      });
+      router.push(
+        `/login?redirect=${encodeURIComponent(`/facilities?book=${facility.id}`)}`,
+      );
+      return;
+    }
+    setSelectedFacility(facility);
+    setBookingModalOpen(true);
+  };
+
   const churchName =
     settings?.churchName || 'ANGLICAN CHURCH OF RWANDA REMERA PARISH';
   const churchAddress =
@@ -131,6 +162,7 @@ export default function HomePage() {
     { href: '#events', label: 'Upcoming Events' },
     { href: '#communications', label: 'Notices' },
     { href: '#homecells', label: 'Homecells' },
+    { href: '#facilities', label: 'Facilities' },
   ];
 
   return (
@@ -631,6 +663,68 @@ export default function HomePage() {
         </Container>
       </section>
 
+      {/* Church Facilities & Reservations */}
+      <section
+        id="facilities"
+        className="scroll-mt-20 border-t border-slate-200 bg-white py-16"
+      >
+        <Container size="xl">
+          <Group justify="space-between" align="flex-end" mb="xl" wrap="wrap">
+            <div>
+              <Group gap="xs" mb="xs">
+                <IconBuilding size={18} className="text-indigo-700" />
+                <Text size="xs" fw={800} tt="uppercase" c="indigo">
+                  Facility Reservations
+                </Text>
+              </Group>
+              <Title order={2} className="font-serif text-3xl text-[#15294b]">
+                Church Facilities Available for Booking
+              </Title>
+              <Text size="sm" c="dimmed" mt={4}>
+                Browse our parish halls and sanctuaries. Sign in as a member to
+                submit a reservation request for admin approval.
+              </Text>
+            </div>
+            {user ? (
+              <Button component={Link} href="/facilities" variant="light" color="indigo">
+                My Reservations
+              </Button>
+            ) : (
+              <Button
+                component={Link}
+                href="/login?redirect=%2Ffacilities"
+                variant="light"
+                color="indigo"
+              >
+                Sign In to Book
+              </Button>
+            )}
+          </Group>
+
+          {facilities.length === 0 ? (
+            <Card withBorder padding="xl" radius="md" bg="slate.0" ta="center">
+              <Stack align="center" gap="xs">
+                <IconBuilding size={32} className="text-slate-400" />
+                <Text size="sm" c="dimmed">
+                  Church facilities for booking will appear here once registered
+                  by the parish administrator.
+                </Text>
+              </Stack>
+            </Card>
+          ) : (
+            <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="lg">
+              {facilities.map((fac) => (
+                <FacilityCard
+                  key={fac.id}
+                  facility={fac}
+                  onBook={handleBookFacility}
+                />
+              ))}
+            </SimpleGrid>
+          )}
+        </Container>
+      </section>
+
       {/* Digital Member & Certificate Portal */}
       <section className="border-t border-slate-200 bg-indigo-50/50 py-16">
         <Container size="xl">
@@ -754,6 +848,12 @@ export default function HomePage() {
                 >
                   Neighborhood Homecells
                 </a>
+                <a
+                  href="#facilities"
+                  className="text-sm text-slate-300 no-underline hover:text-amber-300"
+                >
+                  Book Church Facilities
+                </a>
               </Stack>
             </div>
           </div>
@@ -769,6 +869,13 @@ export default function HomePage() {
           </Group>
         </Container>
       </footer>
+
+      <FacilityBookingModal
+        facility={selectedFacility}
+        opened={bookingModalOpen}
+        onClose={() => setBookingModalOpen(false)}
+        onSuccess={() => router.push('/facilities')}
+      />
     </div>
   );
 }

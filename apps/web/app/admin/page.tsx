@@ -216,6 +216,15 @@ export default function AdminDashboardPage() {
             </Button>
             <Button
               component={Link}
+              href="/admin/facilities"
+              variant="light"
+              color="teal"
+              leftSection={<IconHomeHeart size={16} />}
+            >
+              Facilities & Bookings
+            </Button>
+            <Button
+              component={Link}
               href="/admin/christians/register"
               leftSection={<IconUserPlus size={16} />}
             >

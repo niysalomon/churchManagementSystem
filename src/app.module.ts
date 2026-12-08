@@ -9,6 +9,7 @@ import { ChurchServicesModule } from './church-services/church-services.module';
 import { ChurchSettingsModule } from './church-settings/church-settings.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
+import { FacilitiesModule } from './facilities/facilities.module';
 import { HomecellsModule } from './homecells/homecells.module';
 import { UpcomingEventsModule } from './upcoming-events/upcoming-events.module';
 import { UsersModule } from './users/users.module';
@@ -39,6 +40,7 @@ import { UsersModule } from './users/users.module';
     DashboardModule,
     ChurchSettingsModule,
     UpcomingEventsModule,
+    FacilitiesModule,
   ],
   providers: [
     {

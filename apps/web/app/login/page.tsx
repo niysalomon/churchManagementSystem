@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Alert,
   Anchor,
   Button,
   Card,
@@ -14,10 +15,10 @@ import {
 } from '@mantine/core';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { notifications } from '@mantine/notifications';
-import { IconBuildingChurch } from '@tabler/icons-react';
+import { IconBuildingChurch, IconInfoCircle } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useAuth } from '@/hooks/useAuth';
 import { LoginValues, loginSchema } from '@/schemas';
@@ -26,6 +27,17 @@ import { UserRole } from '@/types';
 export default function LoginPage() {
   const { login } = useAuth();
   const router = useRouter();
+  const [redirectPath, setRedirectPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const rawRedirect = new URLSearchParams(window.location.search).get(
+      'redirect',
+    );
+    if (rawRedirect && rawRedirect.startsWith('/')) {
+      setRedirectPath(rawRedirect);
+    }
+  }, []);
 
   const {
     register,
@@ -43,7 +55,11 @@ export default function LoginPage() {
         message: `Signed in as ${user.firstName} ${user.lastName}`,
         color: 'green',
       });
-      router.push(user.role === UserRole.ADMIN ? '/admin' : '/dashboard');
+      if (redirectPath) {
+        router.push(redirectPath);
+      } else {
+        router.push(user.role === UserRole.ADMIN ? '/admin' : '/dashboard');
+      }
     } catch (err) {
       notifications.show({
         title: 'Sign In Failed',
@@ -67,6 +83,16 @@ export default function LoginPage() {
         </Stack>
 
         <Card withBorder shadow="sm" padding="xl" radius="md">
+          {redirectPath?.startsWith('/facilities') && (
+            <Alert
+              icon={<IconInfoCircle size={16} />}
+              color="indigo"
+              variant="light"
+              mb="md"
+            >
+              Please sign in first to book a church facility.
+            </Alert>
+          )}
           <form onSubmit={handleSubmit(onSubmit)}>
             <Stack gap="md">
               <TextInput

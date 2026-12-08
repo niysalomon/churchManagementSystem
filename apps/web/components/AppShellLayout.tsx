@@ -14,6 +14,7 @@ import {
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconAward,
+  IconBuilding,
   IconBuildingChurch,
   IconCalendarEvent,
   IconDashboard,
@@ -61,6 +62,7 @@ export function AppShellLayout({
 
   const christianLinks = [
     { href: '/dashboard', label: 'My Dashboard', icon: IconDashboard },
+    { href: '/facilities', label: 'Book Facility', icon: IconBuilding },
     { href: '/profile', label: 'My Profile', icon: IconUser },
   ];
 
@@ -82,6 +84,11 @@ export function AppShellLayout({
       href: '/admin/events',
       label: 'Upcoming Events',
       icon: IconSpeakerphone,
+    },
+    {
+      href: '/admin/facilities',
+      label: 'Facilities & Bookings',
+      icon: IconBuilding,
     },
     { href: '/admin/settings', label: 'Church Settings', icon: IconSettings },
   ];

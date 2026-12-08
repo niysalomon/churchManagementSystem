@@ -89,6 +89,44 @@ export const CHURCH_GROUP_OPTIONS = [
   { value: ChurchGroup.OTHERS, label: 'Others' },
 ];
 
+export enum BookingStatus {
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+  CANCELLED = 'CANCELLED',
+}
+
+export interface ChurchFacility {
+  id: string;
+  name: string;
+  capacity: number | null;
+  location: string | null;
+  description: string | null;
+  photoUrl: string | null;
+  isAvailable: boolean;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FacilityBooking {
+  id: string;
+  facilityId: string;
+  christianId: string;
+  bookingDate: string;
+  startTime: string;
+  endTime: string;
+  purpose: string;
+  notes: string | null;
+  status: BookingStatus;
+  rejectionReason: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  facility?: ChurchFacility;
+  christian?: Christian;
+}
+
 export interface ChurchServiceTask {
   id: string;
   serviceId: string;

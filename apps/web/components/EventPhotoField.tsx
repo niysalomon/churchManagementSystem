@@ -7,6 +7,8 @@ import React, { useRef } from 'react';
 interface EventPhotoFieldProps {
   value: string | null | undefined;
   onChange: (value: string | null) => void;
+  label?: string;
+  placeholderText?: string;
 }
 
 function resizeEventPhotoToDataUrl(
@@ -40,7 +42,12 @@ function resizeEventPhotoToDataUrl(
   });
 }
 
-export function EventPhotoField({ value, onChange }: EventPhotoFieldProps) {
+export function EventPhotoField({
+  value,
+  onChange,
+  label = 'Event Photo (Optional)',
+  placeholderText = 'Click to upload an optional banner image (JPG, PNG, WebP)',
+}: EventPhotoFieldProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -71,7 +78,7 @@ export function EventPhotoField({ value, onChange }: EventPhotoFieldProps) {
 
       <Group justify="space-between" align="center">
         <Text fw={600} size="sm">
-          Event Photo (Optional)
+          {label}
         </Text>
         <Group gap="xs">
           <Button
@@ -119,7 +126,7 @@ export function EventPhotoField({ value, onChange }: EventPhotoFieldProps) {
           <Stack align="center" gap={4} c="dimmed">
             <IconPhoto size={28} />
             <Text size="xs" fw={500}>
-              Click to upload an optional banner image (JPG, PNG, WebP)
+              {placeholderText}
             </Text>
           </Stack>
         )}

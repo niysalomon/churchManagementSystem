@@ -15,6 +15,8 @@ import {
 import { notifications } from '@mantine/notifications';
 import {
   IconAward,
+  IconBuilding,
+  IconCalendarPlus,
   IconClockHour4,
   IconDownload,
   IconHomeHeart,
@@ -279,6 +281,31 @@ export default function ChristianDashboardPage() {
             </Card>
           </Grid.Col>
         </Grid>
+
+        <Card withBorder padding="lg" radius="md">
+          <Group justify="space-between" align="center" wrap="wrap" gap="md">
+            <Group gap="sm">
+              <ThemeIcon size="lg" variant="light" color="indigo">
+                <IconBuilding size={20} />
+              </ThemeIcon>
+              <div>
+                <Title order={4}>Church Facility Reservations</Title>
+                <Text size="sm" c="dimmed">
+                  Browse available parish halls &amp; sanctuaries and submit a
+                  booking request for admin approval.
+                </Text>
+              </div>
+            </Group>
+            <Button
+              component={Link}
+              href="/facilities"
+              color="indigo"
+              leftSection={<IconCalendarPlus size={16} />}
+            >
+              View &amp; Book Facilities
+            </Button>
+          </Group>
+        </Card>
       </Stack>
     </AppShellLayout>
   );
