@@ -310,15 +310,6 @@ export default function HomePage() {
                   Christian Registration
                 </Button>
                 <Button
-                  component={Link}
-                  href="/login"
-                  size="lg"
-                  variant="white"
-                  className="text-[#15294b]"
-                >
-                  Member & Admin Portal
-                </Button>
-                <Button
                   component="a"
                   href="#events"
                   size="lg"
@@ -333,92 +324,88 @@ export default function HomePage() {
 
             {/* Parish Quick Info Card */}
             <div className="min-w-0 lg:col-span-5">
-              <Card
-                radius="lg"
-                padding="xl"
-                className="border border-white/20 bg-white/10 text-white shadow-xl backdrop-blur-md"
-              >
-                <Stack gap="md">
-                  <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
+              <div className="overflow-hidden rounded-2xl bg-white text-slate-900 shadow-2xl ring-1 ring-slate-900/10">
+                <div className="border-b border-slate-200 bg-slate-50/80 px-6 py-5">
+                  <Group justify="space-between" align="center" wrap="wrap" gap="xs">
                     <div>
                       <Text
                         size="xs"
                         fw={700}
                         tt="uppercase"
-                        className="tracking-wider text-amber-200/90"
+                        className="tracking-wider text-indigo-700"
                       >
                         Sunday Worship Schedule
                       </Text>
-                      <Text fw={800} size="xl" className="mt-0.5 text-white">
+                      <Text fw={800} size="xl" className="mt-0.5 text-[#15294b]">
                         Join Us This Sunday
                       </Text>
                     </div>
-                    <Badge color="teal" variant="filled" size="md">
+                    <Badge color="teal" variant="light" size="md" radius="sm">
                       All Are Welcome
                     </Badge>
                   </Group>
+                </div>
 
-                  <Divider color="rgba(255,255,255,0.16)" />
-
-                  <Stack gap={8}>
+                <Stack gap="md" p="lg">
+                  <Stack gap={10}>
                     {SUNDAY_SERVICES.map((svc) => (
                       <div
                         key={svc.name}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/15 bg-white/[0.07] px-3.5 py-2.5 transition hover:bg-white/[0.11]"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50 px-3.5 py-2.5 transition hover:border-indigo-200 hover:bg-indigo-50/40"
                       >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-amber-400/15 text-amber-300">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#15294b] text-amber-300 shadow-sm">
                             <IconClock size={16} />
                           </span>
                           <div className="min-w-0">
-                            <Text fw={600} size="sm" className="text-white leading-snug">
+                            <Text fw={700} size="sm" className="leading-snug text-[#15294b]">
                               {svc.name}
                             </Text>
-                            <Text size="xs" className="text-slate-300 leading-tight">
+                            <Text size="xs" className="leading-tight text-slate-500">
                               {svc.label}
                             </Text>
                           </div>
                         </div>
-                        <span className="shrink-0 rounded-md border border-amber-300/25 bg-amber-400/15 px-2.5 py-1 text-xs font-semibold tabular-nums text-amber-200">
+                        <span className="shrink-0 rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold tabular-nums text-[#15294b] shadow-sm">
                           {svc.time}
                         </span>
                       </div>
                     ))}
                   </Stack>
 
-                  <Divider color="rgba(255,255,255,0.16)" />
+                  <Divider color="gray.2" />
 
                   <Stack gap="xs">
                     <div className="flex items-start gap-3">
-                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-amber-300">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
                         <IconMapPin size={16} />
                       </span>
                       <div className="min-w-0">
-                        <Text fw={600} size="xs" tt="uppercase" className="tracking-wide text-slate-300">
+                        <Text fw={700} size="xs" tt="uppercase" className="tracking-wide text-slate-500">
                           Parish Location
                         </Text>
-                        <Text size="sm" className="text-white/95">
+                        <Text size="sm" fw={500} className="text-slate-800">
                           {churchAddress}
                         </Text>
                       </div>
                     </div>
 
                     <div className="flex items-start gap-3">
-                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-amber-300">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
                         <IconPhone size={16} />
                       </span>
                       <div className="min-w-0">
-                        <Text fw={600} size="xs" tt="uppercase" className="tracking-wide text-slate-300">
+                        <Text fw={700} size="xs" tt="uppercase" className="tracking-wide text-slate-500">
                           Parish Office & Inquiries
                         </Text>
-                        <Text size="sm" className="text-white/95">
+                        <Text size="sm" fw={500} className="text-slate-800">
                           {churchContact}
                         </Text>
                       </div>
                     </div>
                   </Stack>
                 </Stack>
-              </Card>
+              </div>
             </div>
           </div>
         </Container>
@@ -754,12 +741,6 @@ export default function HomePage() {
                   className="text-sm text-slate-300 no-underline hover:text-amber-300"
                 >
                   Christian Self-Registration
-                </Link>
-                <Link
-                  href="/login"
-                  className="text-sm text-slate-300 no-underline hover:text-amber-300"
-                >
-                  Member & Admin Login
                 </Link>
                 <a
                   href="#events"
