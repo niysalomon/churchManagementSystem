@@ -256,6 +256,22 @@ export interface ChurchSettings {
   updatedAt: string;
 }
 
+export interface UpcomingEvent {
+  id: string;
+  title: string;
+  category: string;
+  eventDate: string;
+  startTime: string | null;
+  endTime: string | null;
+  venue: string;
+  description: string | null;
+  photoUrl: string | null;
+  isPublished: boolean;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DashboardStats {
   totalChristians: number;
   activeChristians: number;

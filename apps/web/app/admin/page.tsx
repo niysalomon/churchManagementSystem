@@ -207,6 +207,15 @@ export default function AdminDashboardPage() {
             </Button>
             <Button
               component={Link}
+              href="/admin/events"
+              variant="light"
+              color="indigo"
+              leftSection={<IconCalendarEvent size={16} />}
+            >
+              Manage Upcoming Events
+            </Button>
+            <Button
+              component={Link}
               href="/admin/christians/register"
               leftSection={<IconUserPlus size={16} />}
             >

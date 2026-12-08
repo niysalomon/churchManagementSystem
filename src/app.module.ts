@@ -10,6 +10,7 @@ import { ChurchSettingsModule } from './church-settings/church-settings.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
 import { HomecellsModule } from './homecells/homecells.module';
+import { UpcomingEventsModule } from './upcoming-events/upcoming-events.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -37,6 +38,7 @@ import { UsersModule } from './users/users.module';
     CertificatesModule,
     DashboardModule,
     ChurchSettingsModule,
+    UpcomingEventsModule,
   ],
   providers: [
     {

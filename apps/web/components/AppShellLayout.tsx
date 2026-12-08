@@ -20,6 +20,7 @@ import {
   IconHomeHeart,
   IconLogout,
   IconSettings,
+  IconSpeakerphone,
   IconUser,
   IconUserPlus,
   IconUsers,
@@ -76,6 +77,11 @@ export function AppShellLayout({
       href: '/admin/schedules',
       label: 'Schedules & Visits',
       icon: IconCalendarEvent,
+    },
+    {
+      href: '/admin/events',
+      label: 'Upcoming Events',
+      icon: IconSpeakerphone,
     },
     { href: '/admin/settings', label: 'Church Settings', icon: IconSettings },
   ];

@@ -17,7 +17,6 @@ import {
   IconAward,
   IconBook,
   IconBuildingChurch,
-  IconCalendarEvent,
   IconClock,
   IconCompass,
   IconHeartHandshake,
@@ -36,94 +35,32 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import React, { useState } from 'react';
+import { UpcomingEventsSection } from '@/components/UpcomingEventsSection';
 import { useAuth } from '@/hooks/useAuth';
 import { apiFetch } from '@/services/api';
 import {
   ChurchSettings,
   Homecell,
   PaginatedResponse,
+  UpcomingEvent,
   UserRole,
 } from '@/types';
 
-const SERVICE_SCHEDULE = [
+const SUNDAY_SERVICES = [
   {
-    title: '1st Sunday Service (Kinyarwanda)',
-    day: 'Every Sunday',
-    time: '7:30 AM – 9:30 AM',
-    location: 'Main Sanctuary, EAR Remera',
-    description:
-      'Traditional Anglican liturgy, vibrant choir praise, Holy Communion (1st & 3rd Sundays), and biblical preaching.',
+    name: 'English Service',
+    label: '1st Morning Worship',
+    time: '8:00 AM – 10:00 AM',
   },
   {
-    title: '2nd Sunday Service (English)',
-    day: 'Every Sunday',
-    time: '9:45 AM – 11:45 AM',
-    location: 'Main Sanctuary & Youth Hall',
-    description:
-      'Contemporary Anglican worship in English with dedicated Sunday School classes for children and teens.',
+    name: 'Kinyarwanda Service',
+    label: '2nd Parish Worship',
+    time: '10:00 AM – 1:00 PM',
   },
   {
-    title: 'Midweek Prayer & Bible Study',
-    day: 'Every Wednesday',
-    time: '5:30 PM – 7:00 PM',
-    location: 'Remera Parish Chapel',
-    description:
-      'Intercessory prayer for families, the Diocese of Kigali, the nation, and verse-by-verse Scripture exposition.',
-  },
-  {
-    title: 'Neighborhood Homecell Fellowships',
-    day: 'Thursdays & Fridays',
-    time: '6:00 PM – 7:30 PM',
-    location: 'Remera, Kimironko & Kacyiru Cells',
-    description:
-      'Small-group discipleship, mutual care, testimony sharing, and pastoral support right in your neighborhood.',
-  },
-];
-
-const UPCOMING_EVENTS = [
-  {
-    day: '14',
-    month: 'DEC',
-    category: 'Parish Worship',
-    color: 'indigo',
-    title: 'Parish Thanksgiving & Harvest Sunday',
-    time: '8:00 AM – 12:30 PM',
-    venue: 'EAR Remera Main Sanctuary',
-    description:
-      'A united bilingual thanksgiving service celebrating God’s faithfulness across all homecells and parish ministries.',
-  },
-  {
-    day: '21',
-    month: 'DEC',
-    category: 'Music & Carols',
-    color: 'amber',
-    title: 'Nine Lessons & Christmas Carols Service',
-    time: '4:00 PM – 6:30 PM',
-    venue: 'EAR Remera Main Sanctuary',
-    description:
-      'An evening of Scripture readings, Parish Choir anthems, candlelit carols, and Advent reflections for the whole community.',
-  },
-  {
-    day: '10',
-    month: 'JAN',
-    category: 'Discipleship',
-    color: 'teal',
-    title: 'Baptism & Confirmation Preparation Launch',
-    time: '9:00 AM – 11:00 AM',
-    venue: 'Parish Catechism Hall',
-    description:
-      'Orientation for new believers and youth preparing for Christian baptism and Anglican confirmation.',
-  },
-  {
-    day: '24',
-    month: 'JAN',
-    category: 'Leadership',
-    color: 'blue',
-    title: 'Homecell Leaders & Stewards Summit',
-    time: '8:30 AM – 1:00 PM',
-    venue: 'EAR Remera Conference Room',
-    description:
-      'Annual vision alignment, pastoral care training, and member registry planning for all cell leaders.',
+    name: 'Youth Service',
+    label: 'Afternoon Fellowship',
+    time: '3:00 PM – 6:00 PM',
   },
 ];
 
@@ -171,6 +108,11 @@ export default function HomePage() {
       ),
   });
 
+  const { data: upcomingEvents = [], isLoading: loadingEvents } = useQuery({
+    queryKey: ['public-upcoming-events'],
+    queryFn: () => apiFetch<UpcomingEvent[]>('/upcoming-events'),
+  });
+
   const churchName =
     settings?.churchName || 'ANGLICAN CHURCH OF RWANDA REMERA PARISH';
   const churchAddress =
@@ -186,9 +128,8 @@ export default function HomePage() {
 
   const navLinks = [
     { href: '#about', label: 'About EAR Remera' },
-    { href: '#services', label: 'Services' },
+    { href: '#events', label: 'Upcoming Events' },
     { href: '#communications', label: 'Notices' },
-    { href: '#events', label: 'Events' },
     { href: '#homecells', label: 'Homecells' },
   ];
 
@@ -395,51 +336,87 @@ export default function HomePage() {
               <Card
                 radius="lg"
                 padding="xl"
-                className="border border-white/15 bg-white/10 text-white backdrop-blur-md"
+                className="border border-white/20 bg-white/10 text-white shadow-xl backdrop-blur-md"
               >
                 <Stack gap="md">
-                  <Group justify="space-between">
-                    <Text fw={700} size="lg" className="text-amber-300">
-                      Join Us This Sunday
-                    </Text>
-                    <Badge color="teal" variant="filled">
+                  <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
+                    <div>
+                      <Text
+                        size="xs"
+                        fw={700}
+                        tt="uppercase"
+                        className="tracking-wider text-amber-200/90"
+                      >
+                        Sunday Worship Schedule
+                      </Text>
+                      <Text fw={800} size="xl" className="mt-0.5 text-white">
+                        Join Us This Sunday
+                      </Text>
+                    </div>
+                    <Badge color="teal" variant="filled" size="md">
                       All Are Welcome
                     </Badge>
                   </Group>
-                  <Divider color="rgba(255,255,255,0.18)" />
-                  <Group align="flex-start" gap="sm" wrap="nowrap">
-                    <IconClock size={20} className="mt-0.5 shrink-0 text-amber-300" />
-                    <div>
-                      <Text fw={600} size="sm">
-                        Sunday Worship Services
-                      </Text>
-                      <Text size="sm" className="text-slate-200">
-                        7:30 AM (Kinyarwanda) • 9:45 AM (English)
-                      </Text>
+
+                  <Divider color="rgba(255,255,255,0.16)" />
+
+                  <Stack gap={8}>
+                    {SUNDAY_SERVICES.map((svc) => (
+                      <div
+                        key={svc.name}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/15 bg-white/[0.07] px-3.5 py-2.5 transition hover:bg-white/[0.11]"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-amber-400/15 text-amber-300">
+                            <IconClock size={16} />
+                          </span>
+                          <div className="min-w-0">
+                            <Text fw={600} size="sm" className="text-white leading-snug">
+                              {svc.name}
+                            </Text>
+                            <Text size="xs" className="text-slate-300 leading-tight">
+                              {svc.label}
+                            </Text>
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-md border border-amber-300/25 bg-amber-400/15 px-2.5 py-1 text-xs font-semibold tabular-nums text-amber-200">
+                          {svc.time}
+                        </span>
+                      </div>
+                    ))}
+                  </Stack>
+
+                  <Divider color="rgba(255,255,255,0.16)" />
+
+                  <Stack gap="xs">
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-amber-300">
+                        <IconMapPin size={16} />
+                      </span>
+                      <div className="min-w-0">
+                        <Text fw={600} size="xs" tt="uppercase" className="tracking-wide text-slate-300">
+                          Parish Location
+                        </Text>
+                        <Text size="sm" className="text-white/95">
+                          {churchAddress}
+                        </Text>
+                      </div>
                     </div>
-                  </Group>
-                  <Group align="flex-start" gap="sm" wrap="nowrap">
-                    <IconMapPin size={20} className="mt-0.5 shrink-0 text-amber-300" />
-                    <div>
-                      <Text fw={600} size="sm">
-                        Parish Location
-                      </Text>
-                      <Text size="sm" className="text-slate-200">
-                        {churchAddress}
-                      </Text>
+
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-amber-300">
+                        <IconPhone size={16} />
+                      </span>
+                      <div className="min-w-0">
+                        <Text fw={600} size="xs" tt="uppercase" className="tracking-wide text-slate-300">
+                          Parish Office & Inquiries
+                        </Text>
+                        <Text size="sm" className="text-white/95">
+                          {churchContact}
+                        </Text>
+                      </div>
                     </div>
-                  </Group>
-                  <Group align="flex-start" gap="sm" wrap="nowrap">
-                    <IconPhone size={20} className="mt-0.5 shrink-0 text-amber-300" />
-                    <div>
-                      <Text fw={600} size="sm">
-                        Parish Office & Inquiries
-                      </Text>
-                      <Text size="sm" className="text-slate-200">
-                        {churchContact}
-                      </Text>
-                    </div>
-                  </Group>
+                  </Stack>
                 </Stack>
               </Card>
             </div>
@@ -553,52 +530,11 @@ export default function HomePage() {
         </Container>
       </section>
 
-      {/* Weekly Services & Worship Schedule */}
-      <section id="services" className="scroll-mt-20 border-y border-slate-200 bg-slate-50 py-16">
-        <Container size="xl">
-          <Stack align="center" ta="center" mb="xl" gap="xs">
-            <Text size="xs" fw={800} tt="uppercase" c="indigo">
-              Worship With Us
-            </Text>
-            <Title order={2} className="font-serif text-3xl text-[#15294b]">
-              Weekly Services & Fellowship Times
-            </Title>
-            <Text c="dimmed" maw={640} size="sm">
-              Whether you prefer Kinyarwanda liturgical worship, English service,
-              midweek prayer, or local homecell gatherings, there is a place for
-              you at EAR Remera.
-            </Text>
-          </Stack>
-
-          <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="md">
-            {SERVICE_SCHEDULE.map((svc) => (
-              <Card key={svc.title} withBorder padding="lg" radius="md" bg="white" h="100%">
-                <Badge variant="light" color="indigo" mb="sm">
-                  {svc.day}
-                </Badge>
-                <Title order={4} className="text-[#15294b]" mb="xs">
-                  {svc.title}
-                </Title>
-                <Group gap={6} mb={4}>
-                  <IconClock size={15} className="text-amber-600" />
-                  <Text size="sm" fw={600}>
-                    {svc.time}
-                  </Text>
-                </Group>
-                <Group gap={6} mb="sm">
-                  <IconMapPin size={15} className="text-slate-500" />
-                  <Text size="xs" c="dimmed">
-                    {svc.location}
-                  </Text>
-                </Group>
-                <Text size="sm" c="dimmed">
-                  {svc.description}
-                </Text>
-              </Card>
-            ))}
-          </SimpleGrid>
-        </Container>
-      </section>
+      {/* Upcoming Events (Database-driven, slides when > 5 events) */}
+      <UpcomingEventsSection
+        events={upcomingEvents}
+        isLoading={loadingEvents}
+      />
 
       {/* Parish Communications & Announcements */}
       <section id="communications" className="scroll-mt-20 bg-white py-16">
@@ -650,66 +586,8 @@ export default function HomePage() {
         </Container>
       </section>
 
-      {/* Upcoming Events */}
-      <section id="events" className="scroll-mt-20 border-y border-slate-200 bg-slate-50 py-16">
-        <Container size="xl">
-          <Stack align="center" ta="center" mb="xl" gap="xs">
-            <Group gap="xs">
-              <IconCalendarEvent size={18} className="text-indigo-700" />
-              <Text size="xs" fw={800} tt="uppercase" c="indigo">
-                Parish Calendar
-              </Text>
-            </Group>
-            <Title order={2} className="font-serif text-3xl text-[#15294b]">
-              Upcoming Events at EAR Remera
-            </Title>
-            <Text c="dimmed" maw={620} size="sm">
-              Mark your calendar and invite family and neighbors to our upcoming
-              services, fellowship conferences, and parish gatherings.
-            </Text>
-          </Stack>
-
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-            {UPCOMING_EVENTS.map((ev) => (
-              <Card key={ev.title} withBorder padding="lg" radius="md" bg="white">
-                <div className="flex items-start gap-4">
-                  <div className="flex w-16 shrink-0 flex-col items-center justify-center rounded-lg bg-[#15294b] py-2.5 text-white">
-                    <span className="text-xl font-extrabold leading-none">
-                      {ev.day}
-                    </span>
-                    <span className="mt-1 text-[11px] font-bold tracking-wider text-amber-300">
-                      {ev.month}
-                    </span>
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <Group justify="space-between" gap="xs" mb={4}>
-                      <Badge size="sm" color={ev.color} variant="light">
-                        {ev.category}
-                      </Badge>
-                      <Text size="xs" fw={600} c="dimmed">
-                        {ev.time}
-                      </Text>
-                    </Group>
-                    <Title order={4} className="text-[#15294b]">
-                      {ev.title}
-                    </Title>
-                    <Text size="xs" c="dimmed" mt={2} mb="xs">
-                      Venue: {ev.venue}
-                    </Text>
-                    <Text size="sm" c="dimmed">
-                      {ev.description}
-                    </Text>
-                  </div>
-                </div>
-              </Card>
-            ))}
-          </SimpleGrid>
-        </Container>
-      </section>
-
       {/* Active Homecells Fellowship (Database-driven) */}
-      <section id="homecells" className="scroll-mt-20 bg-white py-16">
+      <section id="homecells" className="scroll-mt-20 border-t border-slate-200 bg-slate-50 py-16">
         <Container size="xl">
           <Group justify="space-between" align="flex-end" mb="xl" wrap="wrap">
             <div>
@@ -884,16 +762,16 @@ export default function HomePage() {
                   Member & Admin Login
                 </Link>
                 <a
-                  href="#services"
-                  className="text-sm text-slate-300 no-underline hover:text-amber-300"
-                >
-                  Sunday Service Schedule
-                </a>
-                <a
                   href="#events"
                   className="text-sm text-slate-300 no-underline hover:text-amber-300"
                 >
                   Upcoming Parish Events
+                </a>
+                <a
+                  href="#homecells"
+                  className="text-sm text-slate-300 no-underline hover:text-amber-300"
+                >
+                  Neighborhood Homecells
                 </a>
               </Stack>
             </div>
