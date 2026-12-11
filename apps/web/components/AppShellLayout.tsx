@@ -17,6 +17,8 @@ import {
   IconBuilding,
   IconBuildingChurch,
   IconCalendarEvent,
+  IconClipboardCheck,
+  IconClipboardList,
   IconDashboard,
   IconHomeHeart,
   IconLogout,
@@ -26,11 +28,13 @@ import {
   IconUserPlus,
   IconUsers,
 } from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import React, { useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { UserRole } from '@/types';
+import { apiFetch } from '@/services/api';
+import { AttendanceGroupSummary, UserRole } from '@/types';
 
 export function AppShellLayout({
   children,
@@ -43,6 +47,12 @@ export function AppShellLayout({
   const { user, loading, isAdmin, logout } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+
+  const { data: myGroups = [] } = useQuery({
+    queryKey: ['my-attendance-groups', user?.id],
+    queryFn: () => apiFetch<AttendanceGroupSummary[]>('/attendance/groups/my'),
+    enabled: Boolean(user),
+  });
 
   useEffect(() => {
     if (!loading && !user) {
@@ -62,6 +72,20 @@ export function AppShellLayout({
 
   const christianLinks = [
     { href: '/dashboard', label: 'My Dashboard', icon: IconDashboard },
+    {
+      href: '/my-attendance',
+      label: 'My Attendance',
+      icon: IconClipboardList,
+    },
+    ...(myGroups.length > 0 || isAdmin
+      ? [
+          {
+            href: '/attendance',
+            label: 'Group Attendance',
+            icon: IconClipboardCheck,
+          },
+        ]
+      : []),
     { href: '/facilities', label: 'Book Facility', icon: IconBuilding },
     { href: '/profile', label: 'My Profile', icon: IconUser },
   ];
@@ -75,6 +99,11 @@ export function AppShellLayout({
       icon: IconUserPlus,
     },
     { href: '/admin/homecells', label: 'Homecells', icon: IconHomeHeart },
+    {
+      href: '/admin/attendance',
+      label: 'Groups & Attendance',
+      icon: IconClipboardCheck,
+    },
     {
       href: '/admin/schedules',
       label: 'Schedules & Visits',

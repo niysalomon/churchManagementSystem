@@ -221,7 +221,16 @@ export default function AdminDashboardPage() {
               color="teal"
               leftSection={<IconHomeHeart size={16} />}
             >
-              Facilities & Bookings
+              Facilities &amp; Bookings
+            </Button>
+            <Button
+              component={Link}
+              href="/admin/attendance"
+              variant="light"
+              color="blue"
+              leftSection={<IconUsers size={16} />}
+            >
+              Groups &amp; Attendance
             </Button>
             <Button
               component={Link}
