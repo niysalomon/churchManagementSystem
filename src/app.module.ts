@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AttendanceModule } from './attendance/attendance.module';
 import { AuthModule } from './auth/auth.module';
 import { CertificatesModule } from './certificates/certificates.module';
 import { ChristiansModule } from './christians/christians.module';
@@ -41,6 +42,7 @@ import { UsersModule } from './users/users.module';
     ChurchSettingsModule,
     UpcomingEventsModule,
     FacilitiesModule,
+    AttendanceModule,
   ],
   providers: [
     {

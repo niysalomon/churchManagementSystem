@@ -332,3 +332,160 @@ export interface PaginatedResponse<T> {
   };
 }
 
+export interface ChristianDirectoryItem {
+  id: string;
+  registrationNumber: string;
+  firstName: string;
+  lastName: string;
+  phoneNumber: string;
+  gender: Gender;
+  profileStatus: ProfileStatus;
+  homecellName: string | null;
+}
+
+export interface AttendanceGroupSummary {
+  id: string;
+  name: string;
+  description: string | null;
+  representerId: string | null;
+  representerIds?: string[];
+  representer?: ChristianDirectoryItem | null;
+  representers?: ChristianDirectoryItem[];
+  isActive: boolean;
+  memberCount: number;
+  eventCount: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AttendanceGroupMemberItem {
+  memberId: string;
+  christianId: string;
+  addedAt: string;
+  christian: ChristianDirectoryItem;
+}
+
+export interface AttendanceEventSummary {
+  id: string;
+  groupId: string;
+  title: string;
+  eventType: string;
+  eventDate: string;
+  notes: string | null;
+  presentCount: number;
+  recordedCount: number;
+  totalMembers: number;
+  createdAt: string;
+}
+
+export interface AttendanceGroupDetails {
+  group: {
+    id: string;
+    name: string;
+    description: string | null;
+    representerId: string | null;
+    representerIds?: string[];
+    representer: ChristianDirectoryItem | null;
+    representers?: ChristianDirectoryItem[];
+    isActive: boolean;
+    createdAt: string;
+  };
+  members: AttendanceGroupMemberItem[];
+  events: AttendanceEventSummary[];
+}
+
+export interface AttendanceRosterEntry {
+  christianId: string;
+  christian: ChristianDirectoryItem;
+  isPresent: boolean;
+  remarks: string;
+  markedAt: string | null;
+  hasSavedRecord: boolean;
+}
+
+export interface AttendanceEventRosterResponse {
+  event: {
+    id: string;
+    groupId: string;
+    title: string;
+    eventType: string;
+    eventDate: string;
+    notes: string | null;
+    groupName: string;
+    representer: ChristianDirectoryItem | null;
+  };
+  roster: AttendanceRosterEntry[];
+  summary: {
+    totalMembers: number;
+    presentCount: number;
+    absentCount: number;
+    attendanceRate: number;
+  };
+}
+
+export interface AttendanceGroupReport {
+  group: {
+    id: string;
+    name: string;
+    description: string | null;
+    representer: ChristianDirectoryItem | null;
+    representers?: ChristianDirectoryItem[];
+  };
+  filters: {
+    fromDate: string | null;
+    toDate: string | null;
+  };
+  summary: {
+    totalMembers: number;
+    totalEvents: number;
+    overallAttendanceRate: number;
+  };
+  events: Array<{
+    id: string;
+    title: string;
+    eventType: string;
+    eventDate: string;
+    presentCount: number;
+    absentCount: number;
+    totalCount: number;
+    rate: number;
+  }>;
+  members: Array<{
+    christianId: string;
+    christian: ChristianDirectoryItem;
+    eventsHeld: number;
+    attendedCount: number;
+    absentCount: number;
+    rate: number;
+  }>;
+}
+
+export interface MyAttendanceResponse {
+  summary: {
+    totalGroups: number;
+    totalEvents: number;
+    attendedCount: number;
+    missedCount: number;
+    attendanceRate: number;
+  };
+  groups: Array<{
+    groupId: string;
+    groupName: string;
+    totalEvents: number;
+    attendedCount: number;
+    missedCount: number;
+    attendanceRate: number;
+  }>;
+  records: Array<{
+    eventId: string;
+    eventDate: string;
+    eventTitle: string;
+    eventType: string;
+    groupId: string;
+    groupName: string;
+    status: 'PRESENT' | 'ABSENT' | 'PENDING';
+    remarks: string | null;
+    markedAt: string | null;
+  }>;
+}
+

@@ -17,6 +17,8 @@ import {
   IconAward,
   IconBuilding,
   IconCalendarPlus,
+  IconClipboardCheck,
+  IconClipboardList,
   IconClockHour4,
   IconDownload,
   IconHomeHeart,
@@ -30,8 +32,10 @@ import { AppShellLayout } from '@/components/AppShellLayout';
 import { useAuth } from '@/hooks/useAuth';
 import { apiFetch, downloadPdfFile } from '@/services/api';
 import {
+  AttendanceGroupSummary,
   CertificateStatus,
   ChristianCertificate,
+  MyAttendanceResponse,
   ProfileStatus,
 } from '@/types';
 
@@ -62,6 +66,18 @@ export default function ChristianDashboardPage() {
     queryKey: ['my-certificates', user?.id],
     queryFn: () =>
       apiFetch<ChristianCertificate[]>(`/certificates/christians/${user?.id}`),
+    enabled: !!user?.id,
+  });
+
+  const { data: myGroups = [] } = useQuery({
+    queryKey: ['my-attendance-groups', user?.id],
+    queryFn: () => apiFetch<AttendanceGroupSummary[]>('/attendance/groups/my'),
+    enabled: !!user?.id,
+  });
+
+  const { data: myAttendance } = useQuery({
+    queryKey: ['my-own-attendance', user?.id],
+    queryFn: () => apiFetch<MyAttendanceResponse>('/attendance/my'),
     enabled: !!user?.id,
   });
 
@@ -306,6 +322,90 @@ export default function ChristianDashboardPage() {
             </Button>
           </Group>
         </Card>
+
+        <Card withBorder padding="lg" radius="md">
+          <Group justify="space-between" align="center" wrap="wrap" gap="md">
+            <Group gap="sm">
+              <ThemeIcon size="lg" variant="light" color="teal">
+                <IconClipboardList size={20} />
+              </ThemeIcon>
+              <div>
+                <Title order={4}>My Group Attendance</Title>
+                <Text size="sm" c="dimmed">
+                  {myAttendance && myAttendance.summary.totalGroups > 0
+                    ? `Across ${myAttendance.summary.totalGroups} group${myAttendance.summary.totalGroups === 1 ? '' : 's'}: ${myAttendance.summary.attendedCount} present, ${myAttendance.summary.missedCount} missed (${myAttendance.summary.attendanceRate}% rate).`
+                    : 'View your personal attendance records across church groups and events.'}
+                </Text>
+              </div>
+            </Group>
+            <Button
+              component={Link}
+              href="/my-attendance"
+              variant="light"
+              color="teal"
+              leftSection={<IconClipboardList size={16} />}
+            >
+              View My Attendance
+            </Button>
+          </Group>
+        </Card>
+
+        {myGroups.length > 0 && (
+          <Card withBorder padding="lg" radius="md" className="border-indigo-200 bg-indigo-50/40">
+            <Stack gap="md">
+              <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+                <Group gap="sm">
+                  <ThemeIcon size="lg" variant="filled" color="indigo">
+                    <IconClipboardCheck size={20} />
+                  </ThemeIcon>
+                  <div>
+                    <Title order={4}>My Assigned Attendance Groups</Title>
+                    <Text size="sm" c="dimmed">
+                      You are assigned as group representer. Load Christians,
+                      create events, tick attendance, and generate reports.
+                    </Text>
+                  </div>
+                </Group>
+                <Button component={Link} href="/attendance" variant="light">
+                  View All My Groups
+                </Button>
+              </Group>
+
+              <Grid>
+                {myGroups.map((g) => (
+                  <Grid.Col key={g.id} span={{ base: 12, sm: 6, md: 4 }}>
+                    <Card withBorder padding="md" radius="md" bg="white" h="100%">
+                      <Stack gap="xs" h="100%">
+                        <Group justify="space-between" align="flex-start">
+                          <Text fw={700} size="sm" className="text-[#15294b]">
+                            {g.name}
+                          </Text>
+                          <Badge size="xs" color="indigo" variant="light">
+                            {g.memberCount} members
+                          </Badge>
+                        </Group>
+                        <Text size="xs" c="dimmed">
+                          {g.eventCount} attendance event
+                          {g.eventCount === 1 ? '' : 's'}
+                        </Text>
+                        <Button
+                          component={Link}
+                          href={`/attendance/${g.id}`}
+                          size="xs"
+                          mt="auto"
+                          color="indigo"
+                          leftSection={<IconClipboardCheck size={14} />}
+                        >
+                          Manage &amp; Take Attendance
+                        </Button>
+                      </Stack>
+                    </Card>
+                  </Grid.Col>
+                ))}
+              </Grid>
+            </Stack>
+          </Card>
+        )}
       </Stack>
     </AppShellLayout>
   );
