@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsDateString,
+  IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -11,6 +12,10 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+import {
+  PermissionRequestStatus,
+  PermissionRequestType,
+} from '../../common/enums/domain.enums';
 
 export class CreateAttendanceGroupDto {
   @IsString()
@@ -109,4 +114,40 @@ export class SaveAttendanceRecordsDto {
   @ValidateNested({ each: true })
   @Type(() => AttendanceRecordItemDto)
   records: AttendanceRecordItemDto[];
+}
+
+export class CreatePermissionRequestDto {
+  @IsUUID()
+  groupId: string;
+
+  @IsOptional()
+  @IsUUID()
+  eventId?: string | null;
+
+  @IsEnum(PermissionRequestType)
+  requestType: PermissionRequestType;
+
+  @IsOptional()
+  @IsDateString()
+  requestDate?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  expectedArrivalTime?: string | null;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1500)
+  reason: string;
+}
+
+export class ReviewPermissionRequestDto {
+  @IsEnum(PermissionRequestStatus)
+  status: PermissionRequestStatus;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reviewNotes?: string | null;
 }

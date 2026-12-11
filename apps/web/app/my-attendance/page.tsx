@@ -2,30 +2,43 @@
 
 import {
   Badge,
+  Button,
   Card,
+  Divider,
   Grid,
   Group,
+  Modal,
   Progress,
+  SegmentedControl,
   Select,
   SimpleGrid,
   Stack,
   Table,
   Text,
+  Textarea,
+  TextInput,
   ThemeIcon,
   Title,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import {
   IconCalendarEvent,
   IconCheck,
   IconClipboardList,
+  IconClockPause,
+  IconSend,
   IconUsersGroup,
   IconX,
 } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useMemo, useState } from 'react';
 import { AppShellLayout } from '@/components/AppShellLayout';
 import { apiFetch } from '@/services/api';
-import { MyAttendanceResponse } from '@/types';
+import {
+  MyAttendanceResponse,
+  PermissionRequestStatus,
+  PermissionRequestType,
+} from '@/types';
 
 const STATUS_BADGE: Record<
   'PRESENT' | 'ABSENT' | 'PENDING',
@@ -36,9 +49,28 @@ const STATUS_BADGE: Record<
   PENDING: { color: 'gray', label: 'Not Recorded' },
 };
 
+const PERM_STATUS_COLOR: Record<PermissionRequestStatus, string> = {
+  [PermissionRequestStatus.PENDING]: 'yellow',
+  [PermissionRequestStatus.APPROVED]: 'green',
+  [PermissionRequestStatus.REJECTED]: 'red',
+};
+
 export default function MyAttendancePage() {
+  const queryClient = useQueryClient();
+  const todayStr = new Date().toISOString().slice(0, 10);
+
   const [groupFilter, setGroupFilter] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
+
+  const [permModalOpen, setPermModalOpen] = useState(false);
+  const [permForm, setPermForm] = useState({
+    groupId: '',
+    eventId: '' as string | null,
+    requestType: PermissionRequestType.PERMISSION,
+    requestDate: todayStr,
+    expectedArrivalTime: '',
+    reason: '',
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ['my-own-attendance'],
@@ -54,6 +86,89 @@ export default function MyAttendancePage() {
     [data?.groups],
   );
 
+  const eligibleEventsForGroup = useMemo(() => {
+    if (!permForm.groupId || !data?.records) return [];
+    return data.records
+      .filter(
+        (r) =>
+          r.groupId === permForm.groupId &&
+          String(r.eventDate).slice(0, 10) >= todayStr,
+      )
+      .map((r) => ({
+        value: r.eventId,
+        label: `${r.eventTitle} (${String(r.eventDate).slice(0, 10)})`,
+        eventDate: String(r.eventDate).slice(0, 10),
+      }));
+  }, [permForm.groupId, data?.records, todayStr]);
+
+  const openPermissionModal = (preset?: {
+    groupId?: string;
+    eventId?: string;
+    eventDate?: string;
+  }) => {
+    const defaultGroupId =
+      preset?.groupId || data?.groups?.[0]?.groupId || '';
+    const rawDate = preset?.eventDate
+      ? String(preset.eventDate).slice(0, 10)
+      : todayStr;
+    setPermForm({
+      groupId: defaultGroupId,
+      eventId: preset?.eventId || null,
+      requestType: PermissionRequestType.PERMISSION,
+      requestDate: rawDate >= todayStr ? rawDate : todayStr,
+      expectedArrivalTime: '',
+      reason: '',
+    });
+    setPermModalOpen(true);
+  };
+
+  const submitPermissionMutation = useMutation({
+    mutationFn: () => {
+      if (!permForm.groupId) {
+        throw new Error('Please select a group');
+      }
+      if (!permForm.requestDate || permForm.requestDate < todayStr) {
+        throw new Error('Please choose today or a future date (no past dates)');
+      }
+      if (!permForm.reason.trim()) {
+        throw new Error('Please provide a reason for your request');
+      }
+
+      return apiFetch('/attendance/permissions', {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId: permForm.groupId,
+          eventId: permForm.eventId || null,
+          requestType: permForm.requestType,
+          requestDate: permForm.requestDate,
+          expectedArrivalTime:
+            permForm.requestType === PermissionRequestType.DELAY
+              ? permForm.expectedArrivalTime.trim() || null
+              : null,
+          reason: permForm.reason.trim(),
+        }),
+      });
+    },
+    onSuccess: () => {
+      notifications.show({
+        title: 'Request Submitted',
+        message:
+          'Your permission/delay request has been sent to your group representer.',
+        color: 'green',
+      });
+      queryClient.invalidateQueries({ queryKey: ['my-own-attendance'] });
+      setPermModalOpen(false);
+    },
+    onError: (err) => {
+      notifications.show({
+        title: 'Request Failed',
+        message:
+          err instanceof Error ? err.message : 'Unable to submit request',
+        color: 'red',
+      });
+    },
+  });
+
   const filteredRecords = useMemo(() => {
     const rows = data?.records || [];
     return rows.filter((r) => {
@@ -66,13 +181,24 @@ export default function MyAttendancePage() {
   return (
     <AppShellLayout>
       <Stack gap="lg">
-        <div>
-          <Title order={2}>My Attendance</Title>
-          <Text size="sm" c="dimmed">
-            View your personal attendance history across all church groups and
-            events you belong to.
-          </Text>
-        </div>
+        <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
+          <div>
+            <Title order={2}>My Attendance</Title>
+            <Text size="sm" c="dimmed">
+              View your attendance history across your church groups and request
+              permission or notify a delay for upcoming events.
+            </Text>
+          </div>
+          {data && data.groups.length > 0 && (
+            <Button
+              color="indigo"
+              leftSection={<IconClockPause size={16} />}
+              onClick={() => openPermissionModal()}
+            >
+              Request Permission / Delay
+            </Button>
+          )}
+        </Group>
 
         {isLoading || !data ? (
           <Text size="sm" c="dimmed">
@@ -84,9 +210,9 @@ export default function MyAttendancePage() {
               <IconClipboardList size={38} className="text-slate-400" />
               <Text fw={600}>No Group Attendance Records Yet</Text>
               <Text size="sm" c="dimmed" maw={460}>
-                Once a group representer or administrator adds you to a church
-                group (such as a worship team or homecell) and records event
-                attendance, your attendance history will appear here.
+                Once a group representer adds you to a church group (such as a
+                worship team or homecell) and records event attendance, your
+                attendance history will appear here.
               </Text>
             </Stack>
           </Card>
@@ -240,7 +366,7 @@ export default function MyAttendancePage() {
                   No attendance events match the selected filters.
                 </Text>
               ) : (
-                <Table.ScrollContainer minWidth={640}>
+                <Table.ScrollContainer minWidth={700}>
                   <Table striped highlightOnHover verticalSpacing="sm">
                     <Table.Thead>
                       <Table.Tr>
@@ -250,11 +376,14 @@ export default function MyAttendancePage() {
                         <Table.Th>Type</Table.Th>
                         <Table.Th>Status</Table.Th>
                         <Table.Th>Remarks</Table.Th>
+                        <Table.Th ta="right">Request</Table.Th>
                       </Table.Tr>
                     </Table.Thead>
                     <Table.Tbody>
                       {filteredRecords.map((rec) => {
                         const badge = STATUS_BADGE[rec.status];
+                        const evDateStr = String(rec.eventDate).slice(0, 10);
+                        const canRequest = evDateStr >= todayStr;
                         return (
                           <Table.Tr key={rec.eventId}>
                             <Table.Td>
@@ -281,6 +410,29 @@ export default function MyAttendancePage() {
                                 {rec.remarks || '—'}
                               </Text>
                             </Table.Td>
+                            <Table.Td ta="right">
+                              {canRequest ? (
+                                <Button
+                                  size="xs"
+                                  variant="subtle"
+                                  color="indigo"
+                                  leftSection={<IconClockPause size={13} />}
+                                  onClick={() =>
+                                    openPermissionModal({
+                                      groupId: rec.groupId,
+                                      eventId: rec.eventId,
+                                      eventDate: evDateStr,
+                                    })
+                                  }
+                                >
+                                  Permission / Delay
+                                </Button>
+                              ) : (
+                                <Text size="xs" c="dimmed">
+                                  —
+                                </Text>
+                              )}
+                            </Table.Td>
                           </Table.Tr>
                         );
                       })}
@@ -289,10 +441,244 @@ export default function MyAttendancePage() {
                 </Table.ScrollContainer>
               )}
             </Card>
+
+            <Card withBorder padding="lg" radius="md">
+              <Group justify="space-between" mb="md" wrap="wrap">
+                <div>
+                  <Title order={4}>My Permission &amp; Delay Requests</Title>
+                  <Text size="xs" c="dimmed">
+                    Track approval status from your group representer.
+                  </Text>
+                </div>
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconClockPause size={14} />}
+                  onClick={() => openPermissionModal()}
+                >
+                  New Request
+                </Button>
+              </Group>
+
+              {!data.permissionRequests ||
+              data.permissionRequests.length === 0 ? (
+                <Text size="sm" c="dimmed">
+                  You have not submitted any permission or delay requests yet.
+                </Text>
+              ) : (
+                <Table.ScrollContainer minWidth={680}>
+                  <Table striped highlightOnHover verticalSpacing="sm">
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>Date</Table.Th>
+                        <Table.Th>Group</Table.Th>
+                        <Table.Th>Type</Table.Th>
+                        <Table.Th>Event &amp; Reason</Table.Th>
+                        <Table.Th>Status</Table.Th>
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {data.permissionRequests.map((req) => (
+                        <Table.Tr key={req.id}>
+                          <Table.Td>
+                            <Text size="sm" fw={500}>
+                              {new Date(req.requestDate).toLocaleDateString()}
+                            </Text>
+                            {req.expectedArrivalTime && (
+                              <Text size="xs" c="dimmed">
+                                Arrival: {req.expectedArrivalTime}
+                              </Text>
+                            )}
+                          </Table.Td>
+                          <Table.Td>{req.groupName}</Table.Td>
+                          <Table.Td>
+                            <Badge
+                              size="xs"
+                              color={
+                                req.requestType ===
+                                PermissionRequestType.PERMISSION
+                                  ? 'orange'
+                                  : 'blue'
+                              }
+                              variant="light"
+                            >
+                              {req.requestType ===
+                              PermissionRequestType.PERMISSION
+                                ? 'Permission (Absence)'
+                                : 'Delay (Late)'}
+                            </Badge>
+                          </Table.Td>
+                          <Table.Td>
+                            {req.eventTitle && (
+                              <Text size="xs" fw={600} c="indigo">
+                                {req.eventTitle}
+                              </Text>
+                            )}
+                            <Text size="sm">{req.reason}</Text>
+                            {req.reviewNotes && (
+                              <Text size="xs" c="dimmed">
+                                Note: {req.reviewNotes}
+                              </Text>
+                            )}
+                          </Table.Td>
+                          <Table.Td>
+                            <Badge
+                              color={PERM_STATUS_COLOR[req.status]}
+                              variant="light"
+                            >
+                              {req.status}
+                            </Badge>
+                          </Table.Td>
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
+                </Table.ScrollContainer>
+              )}
+            </Card>
           </>
         )}
+
+        <Modal
+          opened={permModalOpen}
+          onClose={() => setPermModalOpen(false)}
+          title="Request Permission or Notify Delay"
+          size="md"
+        >
+          <Stack gap="md">
+            <Select
+              label="Group"
+              placeholder="Choose group"
+              required
+              data={groupOptions}
+              value={permForm.groupId || null}
+              onChange={(val) =>
+                setPermForm({
+                  ...permForm,
+                  groupId: val || '',
+                  eventId: null,
+                })
+              }
+            />
+
+            <div>
+              <Text size="sm" fw={500} mb={6}>
+                Request Type
+              </Text>
+              <SegmentedControl
+                fullWidth
+                value={permForm.requestType}
+                onChange={(val) =>
+                  setPermForm({
+                    ...permForm,
+                    requestType: val as PermissionRequestType,
+                  })
+                }
+                data={[
+                  {
+                    label: 'Permission (Absence)',
+                    value: PermissionRequestType.PERMISSION,
+                  },
+                  {
+                    label: 'Delay (Arriving Late)',
+                    value: PermissionRequestType.DELAY,
+                  },
+                ]}
+              />
+            </div>
+
+            <Grid>
+              <Grid.Col
+                span={
+                  permForm.requestType === PermissionRequestType.DELAY ? 6 : 12
+                }
+              >
+                <TextInput
+                  label="Date"
+                  description="Today or future date only"
+                  type="date"
+                  min={todayStr}
+                  required
+                  value={permForm.requestDate}
+                  onChange={(e) => {
+                    const val = e.currentTarget.value;
+                    setPermForm({
+                      ...permForm,
+                      requestDate: val,
+                    });
+                  }}
+                />
+              </Grid.Col>
+              {permForm.requestType === PermissionRequestType.DELAY && (
+                <Grid.Col span={6}>
+                  <TextInput
+                    label="Expected Arrival Time"
+                    description="Optional"
+                    type="time"
+                    value={permForm.expectedArrivalTime}
+                    onChange={(e) =>
+                      setPermForm({
+                        ...permForm,
+                        expectedArrivalTime: e.currentTarget.value,
+                      })
+                    }
+                  />
+                </Grid.Col>
+              )}
+            </Grid>
+
+            {eligibleEventsForGroup.length > 0 && (
+              <Select
+                label="Event (Optional)"
+                placeholder="Select specific upcoming event"
+                clearable
+                data={eligibleEventsForGroup.map((e) => ({
+                  value: e.value,
+                  label: e.label,
+                }))}
+                value={permForm.eventId}
+                onChange={(val) => {
+                  const matched = eligibleEventsForGroup.find(
+                    (e) => e.value === val,
+                  );
+                  setPermForm({
+                    ...permForm,
+                    eventId: val,
+                    requestDate: matched ? matched.eventDate : permForm.requestDate,
+                  });
+                }}
+              />
+            )}
+
+            <Textarea
+              label="Reason"
+              placeholder="Explain why you are requesting permission or will be delayed..."
+              required
+              minRows={3}
+              value={permForm.reason}
+              onChange={(e) =>
+                setPermForm({ ...permForm, reason: e.currentTarget.value })
+              }
+            />
+
+            <Divider />
+
+            <Group justify="flex-end">
+              <Button variant="subtle" onClick={() => setPermModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                color="indigo"
+                leftSection={<IconSend size={16} />}
+                loading={submitPermissionMutation.isPending}
+                onClick={() => submitPermissionMutation.mutate()}
+              >
+                Submit Request
+              </Button>
+            </Group>
+          </Stack>
+        </Modal>
       </Stack>
     </AppShellLayout>
   );
 }
-

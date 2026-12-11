@@ -93,3 +93,14 @@ export enum BookingStatus {
   CANCELLED = 'CANCELLED',
 }
 
+export enum PermissionRequestType {
+  PERMISSION = 'PERMISSION',
+  DELAY = 'DELAY',
+}
+
+export enum PermissionRequestStatus {
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+}
+

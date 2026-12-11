@@ -264,7 +264,7 @@ export function UpcomingEventsSection({
             </Text>
           </Group>
           <Title order={2} className="font-serif text-3xl text-[#15294b]">
-            Upcoming Events
+            Special Upcoming Events
           </Title>
           <Text c="dimmed" maw={640} size="sm">
             Mark your calendar and invite family and neighbors to our upcoming
@@ -376,8 +376,8 @@ export function UpcomingEventsSection({
                     aria-current={idx === activeSlide ? 'true' : undefined}
                     onClick={() => setActiveSlide(idx)}
                     className={`h-2.5 rounded-full transition-all duration-200 ${idx === activeSlide
-                        ? 'w-8 bg-[#15294b]'
-                        : 'w-2.5 bg-slate-300 hover:bg-slate-400'
+                      ? 'w-8 bg-[#15294b]'
+                      : 'w-2.5 bg-slate-300 hover:bg-slate-400'
                       }`}
                   />
                 ))}

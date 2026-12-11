@@ -2,6 +2,7 @@
 
 import {
   ActionIcon,
+  Alert,
   Autocomplete,
   Badge,
   Button,
@@ -27,7 +28,9 @@ import {
   IconChartBar,
   IconCheck,
   IconClipboardCheck,
+  IconClockPause,
   IconDownload,
+  IconInfoCircle,
   IconPlus,
   IconPrinter,
   IconSearch,
@@ -46,7 +49,10 @@ import {
   AttendanceEventRosterResponse,
   AttendanceGroupDetails,
   AttendanceGroupReport,
+  AttendancePermissionRequestItem,
   ChristianDirectoryItem,
+  PermissionRequestStatus,
+  PermissionRequestType,
 } from '@/types';
 
 const EVENT_TYPE_SUGGESTIONS = [
@@ -91,6 +97,12 @@ export default function GroupAttendanceWorkspacePage() {
 
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [reviewTarget, setReviewTarget] =
+    useState<AttendancePermissionRequestItem | null>(null);
+  const [reviewAction, setReviewAction] = useState<PermissionRequestStatus>(
+    PermissionRequestStatus.APPROVED,
+  );
+  const [reviewNotes, setReviewNotes] = useState('');
 
   const { data: details, isLoading: loadingDetails } = useQuery({
     queryKey: ['attendance-group-details', groupId],
@@ -345,6 +357,56 @@ export default function GroupAttendanceWorkspacePage() {
     },
   });
 
+  const reviewPermissionMutation = useMutation({
+    mutationFn: ({
+      requestId,
+      status,
+      notes,
+    }: {
+      requestId: string;
+      status: PermissionRequestStatus;
+      notes: string;
+    }) =>
+      apiFetch(`/attendance/permissions/${requestId}/review`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status,
+          reviewNotes: notes.trim() || null,
+        }),
+      }),
+    onSuccess: () => {
+      notifications.show({
+        title: 'Request Reviewed',
+        message: 'Permission/delay request status updated.',
+        color: 'green',
+      });
+      queryClient.invalidateQueries({
+        queryKey: ['attendance-group-details', groupId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ['attendance-event-roster', selectedEventId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ['my-own-attendance'],
+      });
+      setReviewTarget(null);
+      setReviewNotes('');
+    },
+    onError: (err) => {
+      notifications.show({
+        title: 'Review Failed',
+        message:
+          err instanceof Error ? err.message : 'Unable to review request',
+        color: 'red',
+      });
+    },
+  });
+
+  const canManage = Boolean(details?.canManageAttendance);
+  const pendingPermissionCount = (details?.permissionRequests || []).filter(
+    (p) => p.status === PermissionRequestStatus.PENDING,
+  ).length;
+
   const presentCount = localRoster.filter((r) => r.isPresent).length;
   const totalCount = localRoster.length;
   const absentCount = totalCount - presentCount;
@@ -372,37 +434,39 @@ export default function GroupAttendanceWorkspacePage() {
             </Title>
             <Text size="sm" c="dimmed">
               {details?.group.representers &&
-              details.group.representers.length > 0
+                details.group.representers.length > 0
                 ? `Representers: ${details.group.representers
-                    .map((r) => `${r.firstName} ${r.lastName}`)
-                    .join(', ')}`
+                  .map((r) => `${r.firstName} ${r.lastName}`)
+                  .join(', ')}`
                 : details?.group.representer
                   ? `Representer: ${details.group.representer.firstName} ${details.group.representer.lastName} (${details.group.representer.phoneNumber})`
                   : 'Manage members, create events, record attendance, and generate reports.'}
             </Text>
           </div>
 
-          <Group>
-            <Button
-              variant="light"
-              color="teal"
-              leftSection={<IconUserPlus size={16} />}
-              onClick={() => {
-                setSelectedChristianIds([]);
-                setMemberSearch('');
-                setAddMembersOpen(true);
-              }}
-            >
-              Add Christians
-            </Button>
-            <Button
-              color="indigo"
-              leftSection={<IconPlus size={16} />}
-              onClick={() => setCreateEventOpen(true)}
-            >
-              Create Event
-            </Button>
-          </Group>
+          {canManage && (
+            <Group>
+              <Button
+                variant="light"
+                color="teal"
+                leftSection={<IconUserPlus size={16} />}
+                onClick={() => {
+                  setSelectedChristianIds([]);
+                  setMemberSearch('');
+                  setAddMembersOpen(true);
+                }}
+              >
+                Add Christians
+              </Button>
+              <Button
+                color="indigo"
+                leftSection={<IconPlus size={16} />}
+                onClick={() => setCreateEventOpen(true)}
+              >
+                Create Event
+              </Button>
+            </Group>
+          )}
         </Group>
 
         <Tabs defaultValue="attendance">
@@ -411,13 +475,27 @@ export default function GroupAttendanceWorkspacePage() {
               value="attendance"
               leftSection={<IconClipboardCheck size={16} />}
             >
-              Events &amp; Take Attendance ({details?.events.length ?? 0})
+              Events (
+              {details?.events.length ?? 0})
             </Tabs.Tab>
             <Tabs.Tab value="members" leftSection={<IconUsersGroup size={16} />}>
-              Group Members ({details?.members.length ?? 0})
+              Members ({details?.members.length ?? 0})
+            </Tabs.Tab>
+            <Tabs.Tab
+              value="permissions"
+              leftSection={<IconClockPause size={16} />}
+              rightSection={
+                pendingPermissionCount > 0 ? (
+                  <Badge size="xs" color="yellow" variant="filled" circle>
+                    {pendingPermissionCount}
+                  </Badge>
+                ) : null
+              }
+            >
+              Permission ({details?.permissionRequests?.length ?? 0})
             </Tabs.Tab>
             <Tabs.Tab value="reports" leftSection={<IconChartBar size={16} />}>
-              Attendance Reports
+              Reports
             </Tabs.Tab>
           </Tabs.List>
 
@@ -433,16 +511,18 @@ export default function GroupAttendanceWorkspacePage() {
                   <IconCalendarEvent size={36} className="text-slate-400" />
                   <Text fw={600}>No Attendance Events Created Yet</Text>
                   <Text size="sm" c="dimmed" maw={480}>
-                    Create an event such as Practice, Prayers, or Cell Meeting.
-                    Every Christian in this group will automatically load so you
-                    can tick attendance.
+                    {canManage
+                      ? 'Create an event such as Practice, Prayers, or Cell Meeting. Every Christian in this group will automatically load so you can tick attendance.'
+                      : 'The assigned group representer has not created any attendance events yet.'}
                   </Text>
-                  <Button
-                    leftSection={<IconPlus size={16} />}
-                    onClick={() => setCreateEventOpen(true)}
-                  >
-                    Create First Event
-                  </Button>
+                  {canManage && (
+                    <Button
+                      leftSection={<IconPlus size={16} />}
+                      onClick={() => setCreateEventOpen(true)}
+                    >
+                      Create First Event
+                    </Button>
+                  )}
                 </Stack>
               </Card>
             ) : (
@@ -454,14 +534,16 @@ export default function GroupAttendanceWorkspacePage() {
                       <Text fw={700} size="sm" className="text-[#15294b]">
                         Group Events
                       </Text>
-                      <Button
-                        size="xs"
-                        variant="light"
-                        leftSection={<IconPlus size={14} />}
-                        onClick={() => setCreateEventOpen(true)}
-                      >
-                        New
-                      </Button>
+                      {canManage && (
+                        <Button
+                          size="xs"
+                          variant="light"
+                          leftSection={<IconPlus size={14} />}
+                          onClick={() => setCreateEventOpen(true)}
+                        >
+                          New
+                        </Button>
+                      )}
                     </Group>
                     <Stack gap="xs">
                       {details.events.map((ev) => {
@@ -471,8 +553,8 @@ export default function GroupAttendanceWorkspacePage() {
                             key={ev.id}
                             onClick={() => setSelectedEventId(ev.id)}
                             className={`cursor-pointer rounded-lg border p-3 transition ${isSelected
-                                ? 'border-indigo-500 bg-indigo-50/70'
-                                : 'border-slate-200 bg-white hover:border-slate-300'
+                              ? 'border-indigo-500 bg-indigo-50/70'
+                              : 'border-slate-200 bg-white hover:border-slate-300'
                               }`}
                           >
                             <Group justify="space-between" align="flex-start" wrap="nowrap">
@@ -492,18 +574,20 @@ export default function GroupAttendanceWorkspacePage() {
                                   {ev.presentCount}/{ev.totalMembers} present
                                 </Text>
                               </div>
-                              <ActionIcon
-                                variant="subtle"
-                                color="red"
-                                size="sm"
-                                title="Delete Event"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  deleteEventMutation.mutate(ev.id);
-                                }}
-                              >
-                                <IconTrash size={14} />
-                              </ActionIcon>
+                              {canManage && (
+                                <ActionIcon
+                                  variant="subtle"
+                                  color="red"
+                                  size="sm"
+                                  title="Delete Event"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    deleteEventMutation.mutate(ev.id);
+                                  }}
+                                >
+                                  <IconTrash size={14} />
+                                </ActionIcon>
+                              )}
                             </Group>
                           </div>
                         );
@@ -581,51 +665,56 @@ export default function GroupAttendanceWorkspacePage() {
                             </Badge>
                           </Group>
 
-                          <Group gap="xs" className="no-print">
-                            <Button
-                              size="xs"
-                              variant="subtle"
-                              color="green"
-                              leftSection={<IconCheck size={14} />}
-                              onClick={() =>
-                                setLocalRoster((prev) =>
-                                  prev.map((r) => ({ ...r, isPresent: true })),
-                                )
-                              }
-                            >
-                              Tick All Present
-                            </Button>
-                            <Button
-                              size="xs"
-                              variant="subtle"
-                              color="gray"
-                              leftSection={<IconX size={14} />}
-                              onClick={() =>
-                                setLocalRoster((prev) =>
-                                  prev.map((r) => ({ ...r, isPresent: false })),
-                                )
-                              }
-                            >
-                              Clear All
-                            </Button>
-                          </Group>
+                          {canManage && (
+                            <Group gap="xs" className="no-print">
+                              <Button
+                                size="xs"
+                                variant="subtle"
+                                color="green"
+                                leftSection={<IconCheck size={14} />}
+                                onClick={() =>
+                                  setLocalRoster((prev) =>
+                                    prev.map((r) => ({ ...r, isPresent: true })),
+                                  )
+                                }
+                              >
+                                Tick All Present
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="subtle"
+                                color="gray"
+                                leftSection={<IconX size={14} />}
+                                onClick={() =>
+                                  setLocalRoster((prev) =>
+                                    prev.map((r) => ({ ...r, isPresent: false })),
+                                  )
+                                }
+                              >
+                                Clear All
+                              </Button>
+                            </Group>
+                          )}
                         </Group>
 
                         {localRoster.length === 0 ? (
                           <Card withBorder bg="slate.0" padding="lg" ta="center">
                             <Text size="sm" c="dimmed" mb="xs">
-                              This group has no Christians added yet. Load
-                              Christians from the church directory first to take
-                              attendance.
+                              This group has no Christians added yet.{' '}
+                              {canManage
+                                ? 'Load Christians from the church directory first to take attendance.'
+                                : 'Only a group representer can add Christians to this group.'}
                             </Text>
-                            <Button
-                              size="xs"
-                              variant="light"
-                              leftSection={<IconUserPlus size={14} />}
-                              onClick={() => setAddMembersOpen(true)}
-                            >
-                              Add Christians to Group
-                            </Button>
+                            {canManage && (
+                              <Button
+                                size="xs"
+                                variant="light"
+                                leftSection={<IconUserPlus size={14} />}
+                                onClick={() => setAddMembersOpen(true)}
+                              >
+                                Add Christians to Group
+                              </Button>
+                            )}
                           </Card>
                         ) : (
                           <>
@@ -633,87 +722,143 @@ export default function GroupAttendanceWorkspacePage() {
                               <Table striped highlightOnHover verticalSpacing="xs">
                                 <Table.Thead>
                                   <Table.Tr>
-                                    <Table.Th w={60}>Tick</Table.Th>
+                                    <Table.Th w={canManage ? 60 : 100}>
+                                      {canManage ? 'Tick' : 'Status'}
+                                    </Table.Th>
                                     <Table.Th>Christian</Table.Th>
                                     <Table.Th>Phone</Table.Th>
-                                    <Table.Th>Remarks (Optional)</Table.Th>
+                                    <Table.Th>Remarks</Table.Th>
                                   </Table.Tr>
                                 </Table.Thead>
                                 <Table.Tbody>
-                                  {localRoster.map((entry, idx) => (
-                                    <Table.Tr key={entry.christianId}>
-                                      <Table.Td>
-                                        <Checkbox
-                                          size="md"
-                                          checked={entry.isPresent}
-                                          aria-label={`Mark ${entry.christian.firstName} ${entry.christian.lastName} present`}
-                                          onChange={(e) => {
-                                            const checked =
-                                              e.currentTarget.checked;
-                                            setLocalRoster((prev) =>
-                                              prev.map((item, i) =>
-                                                i === idx
-                                                  ? {
-                                                    ...item,
-                                                    isPresent: checked,
-                                                  }
-                                                  : item,
-                                              ),
-                                            );
-                                          }}
-                                        />
-                                      </Table.Td>
-                                      <Table.Td>
-                                        <Text fw={600} size="sm">
-                                          {entry.christian.firstName}{' '}
-                                          {entry.christian.lastName}
-                                        </Text>
-                                        <Text size="xs" c="dimmed">
-                                          {entry.christian.registrationNumber}
-                                          {entry.christian.homecellName
-                                            ? ` • ${entry.christian.homecellName}`
-                                            : ''}
-                                        </Text>
-                                      </Table.Td>
-                                      <Table.Td>
-                                        <Text size="sm">
-                                          {entry.christian.phoneNumber}
-                                        </Text>
-                                      </Table.Td>
-                                      <Table.Td>
-                                        <TextInput
-                                          size="xs"
-                                          placeholder="Optional note (e.g. Late, Excused)"
-                                          value={entry.remarks}
-                                          onChange={(e) => {
-                                            const val = e.currentTarget.value;
-                                            setLocalRoster((prev) =>
-                                              prev.map((item, i) =>
-                                                i === idx
-                                                  ? { ...item, remarks: val }
-                                                  : item,
-                                              ),
-                                            );
-                                          }}
-                                        />
-                                      </Table.Td>
-                                    </Table.Tr>
-                                  ))}
+                                  {localRoster.map((entry, idx) => {
+                                    const origEntry = eventRoster.roster.find(
+                                      (r) => r.christianId === entry.christianId,
+                                    );
+                                    const perm = origEntry?.permissionRequest;
+                                    return (
+                                      <Table.Tr key={entry.christianId}>
+                                        <Table.Td>
+                                          {canManage ? (
+                                            <Checkbox
+                                              size="md"
+                                              checked={entry.isPresent}
+                                              aria-label={`Mark ${entry.christian.firstName} ${entry.christian.lastName} present`}
+                                              onChange={(e) => {
+                                                const checked =
+                                                  e.currentTarget.checked;
+                                                setLocalRoster((prev) =>
+                                                  prev.map((item, i) =>
+                                                    i === idx
+                                                      ? {
+                                                        ...item,
+                                                        isPresent: checked,
+                                                      }
+                                                      : item,
+                                                  ),
+                                                );
+                                              }}
+                                            />
+                                          ) : (
+                                            <Badge
+                                              color={
+                                                entry.isPresent ? 'green' : 'red'
+                                              }
+                                              variant="light"
+                                            >
+                                              {entry.isPresent
+                                                ? 'Present'
+                                                : 'Absent'}
+                                            </Badge>
+                                          )}
+                                        </Table.Td>
+                                        <Table.Td>
+                                          <Text fw={600} size="sm">
+                                            {entry.christian.firstName}{' '}
+                                            {entry.christian.lastName}
+                                          </Text>
+                                          <Text size="xs" c="dimmed">
+                                            {entry.christian.registrationNumber}
+                                            {entry.christian.homecellName
+                                              ? ` • ${entry.christian.homecellName}`
+                                              : ''}
+                                          </Text>
+                                          {perm && (
+                                            <Badge
+                                              mt={4}
+                                              size="xs"
+                                              color={
+                                                perm.status ===
+                                                  PermissionRequestStatus.APPROVED
+                                                  ? 'teal'
+                                                  : perm.status ===
+                                                    PermissionRequestStatus.REJECTED
+                                                    ? 'red'
+                                                    : 'yellow'
+                                              }
+                                              variant="light"
+                                            >
+                                              {perm.requestType ===
+                                                PermissionRequestType.PERMISSION
+                                                ? 'Permission'
+                                                : `Delay${perm.expectedArrivalTime ? ` (${perm.expectedArrivalTime})` : ''}`}{' '}
+                                              • {perm.status}
+                                            </Badge>
+                                          )}
+                                        </Table.Td>
+                                        <Table.Td>
+                                          <Text size="sm">
+                                            {entry.christian.phoneNumber}
+                                          </Text>
+                                        </Table.Td>
+                                        <Table.Td>
+                                          {canManage ? (
+                                            <TextInput
+                                              size="xs"
+                                              placeholder="Optional note (e.g. Late, Excused)"
+                                              value={entry.remarks}
+                                              onChange={(e) => {
+                                                const val =
+                                                  e.currentTarget.value;
+                                                setLocalRoster((prev) =>
+                                                  prev.map((item, i) =>
+                                                    i === idx
+                                                      ? { ...item, remarks: val }
+                                                      : item,
+                                                  ),
+                                                );
+                                              }}
+                                            />
+                                          ) : (
+                                            <Text size="xs" c="dimmed">
+                                              {entry.remarks || '—'}
+                                            </Text>
+                                          )}
+                                        </Table.Td>
+                                      </Table.Tr>
+                                    );
+                                  })}
                                 </Table.Tbody>
                               </Table>
                             </Table.ScrollContainer>
 
-                            <Divider className="no-print" />
-                            <Group justify="flex-end" className="no-print">
-                              <Button
-                                color="indigo"
-                                leftSection={<IconCheck size={16} />}
-                                loading={saveAttendanceMutation.isPending}
-                                onClick={() => saveAttendanceMutation.mutate()}
-                              >
-                                Save Attendance
-                              </Button>
-                            </Group>
+                            {canManage && (
+                              <>
+                                <Divider className="no-print" />
+                                <Group justify="flex-end" className="no-print">
+                                  <Button
+                                    color="indigo"
+                                    leftSection={<IconCheck size={16} />}
+                                    loading={saveAttendanceMutation.isPending}
+                                    onClick={() =>
+                                      saveAttendanceMutation.mutate()
+                                    }
+                                  >
+                                    Save Attendance
+                                  </Button>
+                                </Group>
+                              </>
+                            )}
                           </>
                         )}
                       </Stack>
@@ -736,16 +881,18 @@ export default function GroupAttendanceWorkspacePage() {
                     attendance.
                   </Text>
                 </div>
-                <Button
-                  leftSection={<IconUserPlus size={16} />}
-                  onClick={() => {
-                    setSelectedChristianIds([]);
-                    setMemberSearch('');
-                    setAddMembersOpen(true);
-                  }}
-                >
-                  Load &amp; Add Christians
-                </Button>
+                {canManage && (
+                  <Button
+                    leftSection={<IconUserPlus size={16} />}
+                    onClick={() => {
+                      setSelectedChristianIds([]);
+                      setMemberSearch('');
+                      setAddMembersOpen(true);
+                    }}
+                  >
+                    Load &amp; Add Christians
+                  </Button>
+                )}
               </Group>
 
               {!details || details.members.length === 0 ? (
@@ -765,7 +912,7 @@ export default function GroupAttendanceWorkspacePage() {
                         <Table.Th>Full Name</Table.Th>
                         <Table.Th>Phone</Table.Th>
                         <Table.Th>Homecell</Table.Th>
-                        <Table.Th ta="right">Remove</Table.Th>
+                        {canManage && <Table.Th ta="right">Remove</Table.Th>}
                       </Table.Tr>
                     </Table.Thead>
                     <Table.Tbody>
@@ -784,18 +931,174 @@ export default function GroupAttendanceWorkspacePage() {
                           </Table.Td>
                           <Table.Td>{m.christian.phoneNumber}</Table.Td>
                           <Table.Td>{m.christian.homecellName || '—'}</Table.Td>
-                          <Table.Td ta="right">
-                            <ActionIcon
-                              variant="subtle"
-                              color="red"
-                              title="Remove from Group"
-                              onClick={() =>
-                                removeMemberMutation.mutate(m.christianId)
-                              }
-                            >
-                              <IconTrash size={16} />
-                            </ActionIcon>
+                          {canManage && (
+                            <Table.Td ta="right">
+                              <ActionIcon
+                                variant="subtle"
+                                color="red"
+                                title="Remove from Group"
+                                onClick={() =>
+                                  removeMemberMutation.mutate(m.christianId)
+                                }
+                              >
+                                <IconTrash size={16} />
+                              </ActionIcon>
+                            </Table.Td>
+                          )}
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
+                </Table.ScrollContainer>
+              )}
+            </Card>
+          </Tabs.Panel>
+
+          {/* TAB 3: PERMISSION & DELAY REQUESTS */}
+          <Tabs.Panel value="permissions">
+            <Card withBorder padding="lg" radius="md">
+              <Title order={4} mb="xs">
+                Permission &amp; Delay Requests
+              </Title>
+              <Text size="xs" c="dimmed" mb="md">
+                Requests submitted by group members for upcoming or current-date
+                events.{' '}
+                {canManage
+                  ? 'Only group representers can approve or reject requests.'
+                  : 'Administrators have view-only access.'}
+              </Text>
+
+              {!details?.permissionRequests ||
+                details.permissionRequests.length === 0 ? (
+                <Text size="sm" c="dimmed">
+                  No permission or delay requests have been submitted for this
+                  group yet.
+                </Text>
+              ) : (
+                <Table.ScrollContainer minWidth={720}>
+                  <Table striped highlightOnHover verticalSpacing="sm">
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>Date</Table.Th>
+                        <Table.Th>Member</Table.Th>
+                        <Table.Th>Type</Table.Th>
+                        <Table.Th>Event &amp; Reason</Table.Th>
+                        <Table.Th>Status</Table.Th>
+                        {canManage && <Table.Th ta="right">Review</Table.Th>}
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {details.permissionRequests.map((req) => (
+                        <Table.Tr key={req.id}>
+                          <Table.Td>
+                            <Text size="sm" fw={500}>
+                              {new Date(req.requestDate).toLocaleDateString()}
+                            </Text>
+                            {req.expectedArrivalTime && (
+                              <Text size="xs" c="dimmed">
+                                Arrival: {req.expectedArrivalTime}
+                              </Text>
+                            )}
                           </Table.Td>
+                          <Table.Td>
+                            <Text size="sm" fw={600}>
+                              {req.christian
+                                ? `${req.christian.firstName} ${req.christian.lastName}`
+                                : 'Member'}
+                            </Text>
+                            {req.christian?.phoneNumber && (
+                              <Text size="xs" c="dimmed">
+                                {req.christian.phoneNumber}
+                              </Text>
+                            )}
+                          </Table.Td>
+                          <Table.Td>
+                            <Badge
+                              size="xs"
+                              color={
+                                req.requestType ===
+                                  PermissionRequestType.PERMISSION
+                                  ? 'orange'
+                                  : 'blue'
+                              }
+                              variant="light"
+                            >
+                              {req.requestType ===
+                                PermissionRequestType.PERMISSION
+                                ? 'Permission'
+                                : 'Delay'}
+                            </Badge>
+                          </Table.Td>
+                          <Table.Td>
+                            {req.eventTitle && (
+                              <Text size="xs" fw={600} c="indigo">
+                                {req.eventTitle}
+                              </Text>
+                            )}
+                            <Text size="sm">{req.reason}</Text>
+                            {req.reviewNotes && (
+                              <Text size="xs" c="dimmed">
+                                Note: {req.reviewNotes}
+                              </Text>
+                            )}
+                          </Table.Td>
+                          <Table.Td>
+                            <Badge
+                              color={
+                                req.status === PermissionRequestStatus.APPROVED
+                                  ? 'green'
+                                  : req.status ===
+                                    PermissionRequestStatus.REJECTED
+                                    ? 'red'
+                                    : 'yellow'
+                              }
+                              variant="light"
+                            >
+                              {req.status}
+                            </Badge>
+                          </Table.Td>
+                          {canManage && (
+                            <Table.Td ta="right">
+                              {req.status === PermissionRequestStatus.PENDING ? (
+                                <Group justify="flex-end" gap="xs" wrap="nowrap">
+                                  <Button
+                                    size="xs"
+                                    color="green"
+                                    variant="light"
+                                    leftSection={<IconCheck size={14} />}
+                                    onClick={() => {
+                                      setReviewTarget(req);
+                                      setReviewAction(
+                                        PermissionRequestStatus.APPROVED,
+                                      );
+                                      setReviewNotes('');
+                                    }}
+                                  >
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    size="xs"
+                                    color="red"
+                                    variant="light"
+                                    leftSection={<IconX size={14} />}
+                                    onClick={() => {
+                                      setReviewTarget(req);
+                                      setReviewAction(
+                                        PermissionRequestStatus.REJECTED,
+                                      );
+                                      setReviewNotes('');
+                                    }}
+                                  >
+                                    Reject
+                                  </Button>
+                                </Group>
+                              ) : (
+                                <Text size="xs" c="dimmed">
+                                  Reviewed
+                                </Text>
+                              )}
+                            </Table.Td>
+                          )}
                         </Table.Tr>
                       ))}
                     </Table.Tbody>
@@ -1236,6 +1539,71 @@ export default function GroupAttendanceWorkspacePage() {
                 onClick={() => createEventMutation.mutate()}
               >
                 Create Event
+              </Button>
+            </Group>
+          </Stack>
+        </Modal>
+
+        {/* Modal: Review Permission / Delay Request */}
+        <Modal
+          opened={Boolean(reviewTarget)}
+          onClose={() => setReviewTarget(null)}
+          title={
+            reviewAction === PermissionRequestStatus.APPROVED
+              ? 'Approve Request'
+              : 'Reject Request'
+          }
+          size="sm"
+        >
+          <Stack gap="md">
+            <Text size="sm">
+              {reviewAction === PermissionRequestStatus.APPROVED
+                ? 'Approve'
+                : 'Reject'}{' '}
+              {reviewTarget?.requestType === PermissionRequestType.PERMISSION
+                ? 'permission request'
+                : 'delay notice'}{' '}
+              from{' '}
+              <strong>
+                {reviewTarget?.christian
+                  ? `${reviewTarget.christian.firstName} ${reviewTarget.christian.lastName}`
+                  : 'Member'}
+              </strong>{' '}
+              for{' '}
+              <strong>
+                {reviewTarget?.requestDate
+                  ? new Date(reviewTarget.requestDate).toLocaleDateString()
+                  : ''}
+              </strong>
+              ?
+            </Text>
+            <TextInput
+              label="Notes (Optional)"
+              placeholder="Optional note for the member..."
+              value={reviewNotes}
+              onChange={(e) => setReviewNotes(e.currentTarget.value)}
+            />
+            <Group justify="flex-end">
+              <Button variant="subtle" onClick={() => setReviewTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                color={
+                  reviewAction === PermissionRequestStatus.APPROVED
+                    ? 'green'
+                    : 'red'
+                }
+                loading={reviewPermissionMutation.isPending}
+                onClick={() =>
+                  reviewTarget &&
+                  reviewPermissionMutation.mutate({
+                    requestId: reviewTarget.id,
+                    status: reviewAction,
+                    notes: reviewNotes,
+                  })
+                }
+              >
+                Confirm
               </Button>
             </Group>
           </Stack>

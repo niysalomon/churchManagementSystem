@@ -11,10 +11,15 @@ import { v4 as uuidv4 } from 'uuid';
 import { Christian } from '../christians/entities/christian.entity';
 import { ChurchSettingsService } from '../church-settings/church-settings.service';
 import { AuthenticatedUser } from '../common/decorators/current-user.decorator';
-import { UserRole } from '../common/enums/domain.enums';
+import {
+  PermissionRequestStatus,
+  UserRole,
+} from '../common/enums/domain.enums';
 import {
   CreateAttendanceEventDto,
   CreateAttendanceGroupDto,
+  CreatePermissionRequestDto,
+  ReviewPermissionRequestDto,
   SaveAttendanceRecordsDto,
   UpdateAttendanceGroupDto,
 } from './dto/attendance.dto';
@@ -22,6 +27,7 @@ import { AttendanceEvent } from './entities/attendance-event.entity';
 import { AttendanceGroupMember } from './entities/attendance-group-member.entity';
 import { AttendanceGroupRepresenter } from './entities/attendance-group-representer.entity';
 import { AttendanceGroup } from './entities/attendance-group.entity';
+import { AttendancePermissionRequest } from './entities/attendance-permission-request.entity';
 import { AttendanceRecord } from './entities/attendance-record.entity';
 
 @Injectable()
@@ -37,6 +43,8 @@ export class AttendanceService {
     private readonly eventsRepo: Repository<AttendanceEvent>,
     @InjectRepository(AttendanceRecord)
     private readonly recordsRepo: Repository<AttendanceRecord>,
+    @InjectRepository(AttendancePermissionRequest)
+    private readonly permissionsRepo: Repository<AttendancePermissionRequest>,
     @InjectRepository(Christian)
     private readonly christiansRepo: Repository<Christian>,
     private readonly churchSettingsService: ChurchSettingsService,
@@ -160,7 +168,42 @@ export class AttendanceService {
     );
   }
 
-  private async assertCanManageGroup(
+  private isUserGroupRepresenter(group: AttendanceGroup, userId: string): boolean {
+    return (
+      group.representerId === userId ||
+      (group.representers || []).some((r) => r.christianId === userId)
+    );
+  }
+
+  private async assertCanViewGroup(
+    groupId: string,
+    user: AuthenticatedUser,
+  ): Promise<{ group: AttendanceGroup; canManageAttendance: boolean }> {
+    const group = await this.groupsRepo.findOne({
+      where: { id: groupId },
+      relations: ['representer', 'representers', 'representers.christian'],
+    });
+    if (!group) {
+      throw new NotFoundException('Attendance group not found');
+    }
+
+    const isAssignedRep = this.isUserGroupRepresenter(group, user.id);
+
+    if (user.role !== UserRole.ADMIN && !isAssignedRep) {
+      throw new ForbiddenException(
+        'Only an assigned group representer or an administrator can view this group',
+      );
+    }
+    if (user.role !== UserRole.ADMIN && !group.isActive) {
+      throw new ForbiddenException('This attendance group is inactive');
+    }
+    return {
+      group,
+      canManageAttendance: isAssignedRep && group.isActive,
+    };
+  }
+
+  private async assertIsGroupRepresenter(
     groupId: string,
     user: AuthenticatedUser,
   ): Promise<AttendanceGroup> {
@@ -171,17 +214,12 @@ export class AttendanceService {
     if (!group) {
       throw new NotFoundException('Attendance group not found');
     }
-
-    const isAssignedRep =
-      group.representerId === user.id ||
-      (group.representers || []).some((r) => r.christianId === user.id);
-
-    if (user.role !== UserRole.ADMIN && !isAssignedRep) {
+    if (!this.isUserGroupRepresenter(group, user.id)) {
       throw new ForbiddenException(
-        'Only an assigned group representer or an administrator can manage this group',
+        'Only assigned group representers can record or modify attendance. Administrators have view-only access unless assigned as a representer.',
       );
     }
-    if (user.role !== UserRole.ADMIN && !group.isActive) {
+    if (!group.isActive) {
       throw new ForbiddenException('This attendance group is inactive');
     }
     return group;
@@ -330,7 +368,10 @@ export class AttendanceService {
       });
     }
 
-    return groups.map((g) => this.mapGroupSummary(g));
+    return groups.map((g) => ({
+      ...this.mapGroupSummary(g),
+      canManageAttendance: this.isUserGroupRepresenter(g, user.id) && g.isActive,
+    }));
   }
 
   async findMyRepresentedGroups(userId: string) {
@@ -349,7 +390,10 @@ export class AttendanceService {
       order: { name: 'ASC' },
     });
 
-    return groups.map((g) => this.mapGroupSummary(g));
+    return groups.map((g) => ({
+      ...this.mapGroupSummary(g),
+      canManageAttendance: this.isUserGroupRepresenter(g, userId) && g.isActive,
+    }));
   }
 
   async getMyOwnAttendance(christianId: string) {
@@ -374,6 +418,27 @@ export class AttendanceService {
       }
     });
 
+    const personalPermissions = await this.permissionsRepo.find({
+      where: { christianId },
+      relations: ['group', 'event'],
+      order: { requestDate: 'DESC', createdAt: 'DESC' },
+    });
+
+    const mappedPermissions = personalPermissions.map((p) => ({
+      id: p.id,
+      groupId: p.groupId,
+      groupName: p.group?.name || '',
+      eventId: p.eventId,
+      eventTitle: p.event?.title || null,
+      requestType: p.requestType,
+      requestDate: p.requestDate,
+      expectedArrivalTime: p.expectedArrivalTime,
+      reason: p.reason,
+      status: p.status,
+      reviewNotes: p.reviewNotes,
+      createdAt: p.createdAt,
+    }));
+
     const groupIds = Array.from(groupMap.keys());
     if (groupIds.length === 0) {
       return {
@@ -386,6 +451,7 @@ export class AttendanceService {
         },
         groups: [],
         records: [],
+        permissionRequests: mappedPermissions,
       };
     }
 
@@ -467,7 +533,104 @@ export class AttendanceService {
       },
       groups: groupStats,
       records,
+      permissionRequests: mappedPermissions,
     };
+  }
+
+  async createPermissionRequest(
+    christianId: string,
+    dto: CreatePermissionRequestDto,
+  ) {
+    const group = await this.groupsRepo.findOne({
+      where: { id: dto.groupId, isActive: true },
+    });
+    if (!group) {
+      throw new NotFoundException('Active attendance group not found');
+    }
+
+    const membership = await this.membersRepo.findOne({
+      where: { groupId: dto.groupId, christianId },
+    });
+    if (!membership) {
+      throw new ForbiddenException(
+        'You must be a member of this group to submit a permission or delay request',
+      );
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    let requestDate = dto.requestDate
+      ? String(dto.requestDate).slice(0, 10)
+      : today;
+
+    let linkedEvent: AttendanceEvent | null = null;
+    if (dto.eventId) {
+      linkedEvent = await this.eventsRepo.findOne({
+        where: { id: dto.eventId, groupId: dto.groupId },
+      });
+      if (!linkedEvent) {
+        throw new NotFoundException(
+          'Selected attendance event was not found in this group',
+        );
+      }
+      if (!dto.requestDate) {
+        requestDate = String(linkedEvent.eventDate).slice(0, 10);
+      }
+    }
+
+    if (requestDate < today) {
+      throw new BadRequestException(
+        'Permission or delay requests cannot be submitted for past dates',
+      );
+    }
+
+    const req = this.permissionsRepo.create({
+      id: uuidv4(),
+      christianId,
+      groupId: dto.groupId,
+      eventId: linkedEvent?.id || null,
+      requestType: dto.requestType,
+      requestDate,
+      expectedArrivalTime:
+        dto.requestType === 'DELAY'
+          ? dto.expectedArrivalTime?.trim() || null
+          : null,
+      reason: dto.reason.trim(),
+      status: PermissionRequestStatus.PENDING,
+    });
+
+    const saved = await this.permissionsRepo.save(req);
+    return this.permissionsRepo.findOne({
+      where: { id: saved.id },
+      relations: ['group', 'event'],
+    });
+  }
+
+  async reviewPermissionRequest(
+    requestId: string,
+    dto: ReviewPermissionRequestDto,
+    user: AuthenticatedUser,
+  ) {
+    if (dto.status === PermissionRequestStatus.PENDING) {
+      throw new BadRequestException(
+        'Review status must be APPROVED or REJECTED',
+      );
+    }
+
+    const req = await this.permissionsRepo.findOne({
+      where: { id: requestId },
+    });
+    if (!req) {
+      throw new NotFoundException('Permission request not found');
+    }
+
+    await this.assertIsGroupRepresenter(req.groupId, user);
+
+    req.status = dto.status;
+    req.reviewNotes = dto.reviewNotes?.trim() || null;
+    req.reviewedBy = user.id;
+    req.reviewedAt = new Date();
+
+    return this.permissionsRepo.save(req);
   }
 
   async getChristianDirectory(user: AuthenticatedUser, search?: string) {
@@ -498,7 +661,10 @@ export class AttendanceService {
   }
 
   async getGroupDetails(groupId: string, user: AuthenticatedUser) {
-    const group = await this.assertCanManageGroup(groupId, user);
+    const { group, canManageAttendance } = await this.assertCanViewGroup(
+      groupId,
+      user,
+    );
     const representers = this.extractRepresenters(group);
 
     const members = await this.membersRepo.find({
@@ -513,6 +679,12 @@ export class AttendanceService {
       order: { eventDate: 'DESC', createdAt: 'DESC' },
     });
 
+    const permissionRequests = await this.permissionsRepo.find({
+      where: { groupId },
+      relations: ['christian', 'event'],
+      order: { requestDate: 'DESC', createdAt: 'DESC' },
+    });
+
     const sortedMembers = [...members]
       .filter((m) => m.christian && !m.christian.isDeleted)
       .sort((a, b) =>
@@ -522,6 +694,7 @@ export class AttendanceService {
       );
 
     return {
+      canManageAttendance,
       group: {
         id: group.id,
         name: group.name,
@@ -555,6 +728,21 @@ export class AttendanceService {
           createdAt: ev.createdAt,
         };
       }),
+      permissionRequests: permissionRequests.map((p) => ({
+        id: p.id,
+        christianId: p.christianId,
+        christian: this.mapChristianSummary(p.christian),
+        groupId: p.groupId,
+        eventId: p.eventId,
+        eventTitle: p.event?.title || null,
+        requestType: p.requestType,
+        requestDate: p.requestDate,
+        expectedArrivalTime: p.expectedArrivalTime,
+        reason: p.reason,
+        status: p.status,
+        reviewNotes: p.reviewNotes,
+        createdAt: p.createdAt,
+      })),
     };
   }
 
@@ -563,7 +751,7 @@ export class AttendanceService {
     christianIds: string[],
     user: AuthenticatedUser,
   ) {
-    await this.assertCanManageGroup(groupId, user);
+    await this.assertIsGroupRepresenter(groupId, user);
 
     const uniqueIds = Array.from(new Set(christianIds));
     const validChristians = await this.christiansRepo.find({
@@ -604,7 +792,7 @@ export class AttendanceService {
     christianId: string,
     user: AuthenticatedUser,
   ) {
-    await this.assertCanManageGroup(groupId, user);
+    await this.assertIsGroupRepresenter(groupId, user);
     const membership = await this.membersRepo.findOne({
       where: { groupId, christianId },
     });
@@ -620,7 +808,7 @@ export class AttendanceService {
     dto: CreateAttendanceEventDto,
     user: AuthenticatedUser,
   ) {
-    await this.assertCanManageGroup(groupId, user);
+    await this.assertIsGroupRepresenter(groupId, user);
 
     const event = this.eventsRepo.create({
       id: uuidv4(),
@@ -640,7 +828,7 @@ export class AttendanceService {
     if (!event) {
       throw new NotFoundException('Attendance event not found');
     }
-    await this.assertCanManageGroup(event.groupId, user);
+    await this.assertIsGroupRepresenter(event.groupId, user);
     await this.eventsRepo.remove(event);
     return { deleted: true, id: eventId };
   }
@@ -658,7 +846,10 @@ export class AttendanceService {
     if (!event) {
       throw new NotFoundException('Attendance event not found');
     }
-    await this.assertCanManageGroup(event.groupId, user);
+    const { canManageAttendance } = await this.assertCanViewGroup(
+      event.groupId,
+      user,
+    );
 
     const representers = event.group
       ? this.extractRepresenters(event.group)
@@ -673,6 +864,36 @@ export class AttendanceService {
       where: { eventId },
       relations: ['christian', 'christian.homecell'],
     });
+
+    const eventDateStr = String(event.eventDate).slice(0, 10);
+    const groupPermissions = await this.permissionsRepo.find({
+      where: { groupId: event.groupId },
+      order: { createdAt: 'DESC' },
+    });
+    const permByChristian = new Map<
+      string,
+      {
+        id: string;
+        requestType: string;
+        status: string;
+        expectedArrivalTime: string | null;
+        reason: string;
+      }
+    >();
+    for (const p of groupPermissions) {
+      const matchesEvent = p.eventId === event.id;
+      const matchesDate =
+        !p.eventId && String(p.requestDate).slice(0, 10) === eventDateStr;
+      if ((matchesEvent || matchesDate) && !permByChristian.has(p.christianId)) {
+        permByChristian.set(p.christianId, {
+          id: p.id,
+          requestType: p.requestType,
+          status: p.status,
+          expectedArrivalTime: p.expectedArrivalTime,
+          reason: p.reason,
+        });
+      }
+    }
 
     const recordMap = new Map(records.map((r) => [r.christianId, r]));
     const memberIdSet = new Set(members.map((m) => m.christianId));
@@ -689,6 +910,7 @@ export class AttendanceService {
             remarks: rec?.remarks || '',
             markedAt: rec?.markedAt || null,
             hasSavedRecord: Boolean(rec),
+            permissionRequest: permByChristian.get(m.christianId) || null,
           };
         }),
       ...records
@@ -705,6 +927,7 @@ export class AttendanceService {
           remarks: r.remarks || '',
           markedAt: r.markedAt,
           hasSavedRecord: true,
+          permissionRequest: permByChristian.get(r.christianId) || null,
         })),
     ].sort((a, b) =>
       `${a.christian.firstName} ${a.christian.lastName}`.localeCompare(
@@ -719,6 +942,7 @@ export class AttendanceService {
       totalMembers > 0 ? Math.round((presentCount / totalMembers) * 100) : 0;
 
     return {
+      canManageAttendance,
       event: {
         id: event.id,
         groupId: event.groupId,
@@ -749,7 +973,7 @@ export class AttendanceService {
     if (!event) {
       throw new NotFoundException('Attendance event not found');
     }
-    await this.assertCanManageGroup(event.groupId, user);
+    await this.assertIsGroupRepresenter(event.groupId, user);
 
     const existing = await this.recordsRepo.find({ where: { eventId } });
     const existingMap = new Map(existing.map((r) => [r.christianId, r]));
@@ -788,7 +1012,7 @@ export class AttendanceService {
     fromDate?: string,
     toDate?: string,
   ) {
-    const group = await this.assertCanManageGroup(groupId, user);
+    const { group } = await this.assertCanViewGroup(groupId, user);
     const representers = this.extractRepresenters(group);
 
     const members = await this.membersRepo.find({
