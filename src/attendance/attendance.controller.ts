@@ -6,6 +6,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Put,
   Query,
@@ -27,6 +28,8 @@ import {
   AddGroupMembersDto,
   CreateAttendanceEventDto,
   CreateAttendanceGroupDto,
+  CreatePermissionRequestDto,
+  ReviewPermissionRequestDto,
   SaveAttendanceRecordsDto,
   UpdateAttendanceGroupDto,
 } from './dto/attendance.dto';
@@ -40,6 +43,23 @@ export class AttendanceController {
   @Get('my')
   getMyOwnAttendance(@CurrentUser() user: AuthenticatedUser) {
     return this.attendanceService.getMyOwnAttendance(user.id);
+  }
+
+  @Post('permissions')
+  createPermissionRequest(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreatePermissionRequestDto,
+  ) {
+    return this.attendanceService.createPermissionRequest(user.id, dto);
+  }
+
+  @Patch('permissions/:requestId/review')
+  reviewPermissionRequest(
+    @Param('requestId', new ParseUUIDPipe()) requestId: string,
+    @Body() dto: ReviewPermissionRequestDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.attendanceService.reviewPermissionRequest(requestId, dto, user);
   }
 
   @Get('christians/directory')

@@ -8,6 +8,7 @@ import { AttendanceEvent } from './entities/attendance-event.entity';
 import { AttendanceGroupMember } from './entities/attendance-group-member.entity';
 import { AttendanceGroupRepresenter } from './entities/attendance-group-representer.entity';
 import { AttendanceGroup } from './entities/attendance-group.entity';
+import { AttendancePermissionRequest } from './entities/attendance-permission-request.entity';
 import { AttendanceRecord } from './entities/attendance-record.entity';
 
 @Module({
@@ -18,6 +19,7 @@ import { AttendanceRecord } from './entities/attendance-record.entity';
       AttendanceGroupMember,
       AttendanceEvent,
       AttendanceRecord,
+      AttendancePermissionRequest,
       Christian,
     ]),
     ChurchSettingsModule,

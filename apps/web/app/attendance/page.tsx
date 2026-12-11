@@ -129,16 +129,24 @@ export default function AttendanceGroupsListPage() {
                       {g.eventCount} events
                     </Text>
                   </Group>
+                  {g.canManageAttendance === false && (
+                    <Badge variant="light" color="blue" size="xs">
+                      View Only
+                    </Badge>
+                  )}
                 </Group>
 
                 <Button
                   component={Link}
                   href={`/attendance/${g.id}`}
                   color="indigo"
+                  variant={g.canManageAttendance === false ? 'light' : 'filled'}
                   rightSection={<IconArrowRight size={16} />}
                   fullWidth
                 >
-                  Open Group &amp; Attendance
+                  {g.canManageAttendance === false
+                    ? 'View Attendance & Reports'
+                    : 'Open Group & Attendance'}
                 </Button>
               </Card>
             ))}

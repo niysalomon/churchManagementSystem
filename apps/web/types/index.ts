@@ -96,6 +96,17 @@ export enum BookingStatus {
   CANCELLED = 'CANCELLED',
 }
 
+export enum PermissionRequestType {
+  PERMISSION = 'PERMISSION',
+  DELAY = 'DELAY',
+}
+
+export enum PermissionRequestStatus {
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+}
+
 export interface ChurchFacility {
   id: string;
   name: string;
@@ -352,6 +363,7 @@ export interface AttendanceGroupSummary {
   representer?: ChristianDirectoryItem | null;
   representers?: ChristianDirectoryItem[];
   isActive: boolean;
+  canManageAttendance?: boolean;
   memberCount: number;
   eventCount: number;
   createdAt: string;
@@ -378,7 +390,25 @@ export interface AttendanceEventSummary {
   createdAt: string;
 }
 
+export interface AttendancePermissionRequestItem {
+  id: string;
+  christianId?: string;
+  christian?: ChristianDirectoryItem | null;
+  groupId: string;
+  groupName?: string;
+  eventId: string | null;
+  eventTitle: string | null;
+  requestType: PermissionRequestType;
+  requestDate: string;
+  expectedArrivalTime: string | null;
+  reason: string;
+  status: PermissionRequestStatus;
+  reviewNotes: string | null;
+  createdAt: string;
+}
+
 export interface AttendanceGroupDetails {
+  canManageAttendance: boolean;
   group: {
     id: string;
     name: string;
@@ -392,6 +422,7 @@ export interface AttendanceGroupDetails {
   };
   members: AttendanceGroupMemberItem[];
   events: AttendanceEventSummary[];
+  permissionRequests: AttendancePermissionRequestItem[];
 }
 
 export interface AttendanceRosterEntry {
@@ -401,9 +432,17 @@ export interface AttendanceRosterEntry {
   remarks: string;
   markedAt: string | null;
   hasSavedRecord: boolean;
+  permissionRequest?: {
+    id: string;
+    requestType: PermissionRequestType;
+    status: PermissionRequestStatus;
+    expectedArrivalTime: string | null;
+    reason: string;
+  } | null;
 }
 
 export interface AttendanceEventRosterResponse {
+  canManageAttendance: boolean;
   event: {
     id: string;
     groupId: string;
@@ -413,6 +452,7 @@ export interface AttendanceEventRosterResponse {
     notes: string | null;
     groupName: string;
     representer: ChristianDirectoryItem | null;
+    representers?: ChristianDirectoryItem[];
   };
   roster: AttendanceRosterEntry[];
   summary: {
@@ -487,5 +527,6 @@ export interface MyAttendanceResponse {
     remarks: string | null;
     markedAt: string | null;
   }>;
+  permissionRequests: AttendancePermissionRequestItem[];
 }
 
