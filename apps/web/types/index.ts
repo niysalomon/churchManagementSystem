@@ -112,6 +112,7 @@ export interface FacilityBookedSlot {
   bookingDate: string;
   startTime: string;
   endTime: string;
+  bookedBy?: string;
 }
 
 export interface ChurchFacility {

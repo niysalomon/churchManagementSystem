@@ -116,6 +116,7 @@ export function FacilityCard({ facility, onBook }: FacilityCardProps) {
                   {formatSmartDate(slot.bookingDate)} •{' '}
                   {formatTime12h(slot.startTime)} –{' '}
                   {formatTime12h(slot.endTime)}
+                  {slot.bookedBy ? ` • ${slot.bookedBy}` : ''}
                 </Badge>
               ))}
               {extraCount > 0 && (

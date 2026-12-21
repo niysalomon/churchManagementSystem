@@ -338,7 +338,7 @@ export default function AdminFacilitiesPage() {
                         <Table.Th>Facility</Table.Th>
                         <Table.Th>Requested By</Table.Th>
                         <Table.Th>Date & Time</Table.Th>
-                        <Table.Th>Purpose</Table.Th>
+                        <Table.Th>Who is Booking &amp; Purpose</Table.Th>
                         <Table.Th>Status</Table.Th>
                         <Table.Th ta="right">Actions</Table.Th>
                       </Table.Tr>

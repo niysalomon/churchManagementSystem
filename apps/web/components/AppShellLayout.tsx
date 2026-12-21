@@ -1,12 +1,16 @@
 'use client';
 
 import {
+  ActionIcon,
   AppShell,
   Avatar,
   Badge,
   Burger,
   Button,
+  Divider,
   Group,
+  Indicator,
+  Menu,
   NavLink,
   Stack,
   Text,
@@ -14,6 +18,7 @@ import {
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconAward,
+  IconBell,
   IconBuilding,
   IconBuildingChurch,
   IconCalendarEvent,
@@ -34,7 +39,13 @@ import { usePathname, useRouter } from 'next/navigation';
 import React, { useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { apiFetch } from '@/services/api';
-import { AttendanceGroupSummary, UserRole } from '@/types';
+import {
+  AttendanceGroupSummary,
+  ChristianCertificate,
+  DashboardStats,
+  FacilityBooking,
+  UserRole,
+} from '@/types';
 
 export function AppShellLayout({
   children,
@@ -54,6 +65,34 @@ export function AppShellLayout({
     enabled: Boolean(user),
   });
 
+  const { data: adminStats } = useQuery({
+    queryKey: ['admin-stats'],
+    queryFn: () => apiFetch<DashboardStats>('/dashboard/stats'),
+    enabled: Boolean(user && isAdmin),
+    refetchInterval: 30000,
+  });
+
+  const { data: pendingCerts = [] } = useQuery({
+    queryKey: ['pending-certificates'],
+    queryFn: () => apiFetch<ChristianCertificate[]>('/certificates/pending'),
+    enabled: Boolean(user && isAdmin),
+    refetchInterval: 30000,
+  });
+
+  const { data: pendingBookings = [] } = useQuery({
+    queryKey: ['admin-facility-bookings', 'PENDING'],
+    queryFn: () =>
+      apiFetch<FacilityBooking[]>('/facilities/bookings/all?status=PENDING'),
+    enabled: Boolean(user && isAdmin),
+    refetchInterval: 30000,
+  });
+
+  const pendingRegistrationsCount = adminStats?.pendingRegistrations ?? 0;
+  const pendingCertificatesCount = pendingCerts.length;
+  const pendingBookingsCount = pendingBookings.length;
+  const totalPendingApprovals =
+    pendingRegistrationsCount + pendingCertificatesCount + pendingBookingsCount;
+
   useEffect(() => {
     if (!loading && !user) {
       router.replace('/login');
@@ -70,27 +109,28 @@ export function AppShellLayout({
     );
   }
 
-  const christianLinks = [
-    { href: '/dashboard', label: 'My Dashboard', icon: IconDashboard },
-    {
-      href: '/my-attendance',
-      label: 'My Attendance',
-      icon: IconClipboardList,
-    },
-    ...(myGroups.length > 0 || isAdmin
-      ? [
-          {
-            href: '/attendance',
-            label: 'Group Attendance',
-            icon: IconClipboardCheck,
-          },
-        ]
-      : []),
-    { href: '/facilities', label: 'Book Facility', icon: IconBuilding },
-    { href: '/profile', label: 'My Profile', icon: IconUser },
+  const christianLinks = [{ href: '../', label: 'Home', icon: IconBuildingChurch },
+  { href: '/dashboard', label: 'My Dashboard', icon: IconDashboard },
+  {
+    href: '/my-attendance',
+    label: 'My Attendance',
+    icon: IconClipboardList,
+  },
+  ...(myGroups.length > 0 || isAdmin
+    ? [
+      {
+        href: '/attendance',
+        label: 'Group Attendance',
+        icon: IconClipboardCheck,
+      },
+    ]
+    : []),
+  { href: '/facilities', label: 'Book Facility', icon: IconBuilding },
+  { href: '/profile', label: 'My Profile', icon: IconUser },
   ];
 
   const adminLinks = [
+    { href: '../', label: 'Home', icon: IconBuildingChurch },
     { href: '/admin', label: 'Admin Dashboard', icon: IconDashboard },
     { href: '/admin/christians', label: 'Christians', icon: IconUsers },
     {
@@ -150,6 +190,92 @@ export function AppShellLayout({
           </Group>
 
           <Group gap="sm">
+            {isAdmin && (
+              <Menu shadow="md" width={290} position="bottom-end">
+                <Menu.Target>
+                  <Indicator
+                    label={totalPendingApprovals}
+                    size={18}
+                    color="red"
+                    disabled={totalPendingApprovals === 0}
+                    offset={4}
+                  >
+                    <ActionIcon
+                      variant="subtle"
+                      color={totalPendingApprovals > 0 ? 'indigo' : 'gray'}
+                      size="lg"
+                      aria-label="Admin pending approvals"
+                      title="Pending Approvals"
+                    >
+                      <IconBell size={20} />
+                    </ActionIcon>
+                  </Indicator>
+                </Menu.Target>
+
+                <Menu.Dropdown>
+                  <Menu.Label>
+                    Pending Approvals ({totalPendingApprovals})
+                  </Menu.Label>
+                  <Divider mb={4} />
+                  {totalPendingApprovals === 0 ? (
+                    <Text size="xs" c="dimmed" px="sm" py="xs">
+                      All caught up — no actions pending approval.
+                    </Text>
+                  ) : (
+                    <>
+                      <Menu.Item
+                        component={Link}
+                        href="/admin/christians"
+                        leftSection={<IconUsers size={16} />}
+                        rightSection={
+                          <Badge
+                            size="xs"
+                            color={pendingRegistrationsCount > 0 ? 'yellow' : 'gray'}
+                            variant="light"
+                          >
+                            {pendingRegistrationsCount}
+                          </Badge>
+                        }
+                      >
+                        Christian Registrations
+                      </Menu.Item>
+                      <Menu.Item
+                        component={Link}
+                        href="/admin"
+                        leftSection={<IconAward size={16} />}
+                        rightSection={
+                          <Badge
+                            size="xs"
+                            color={pendingCertificatesCount > 0 ? 'indigo' : 'gray'}
+                            variant="light"
+                          >
+                            {pendingCertificatesCount}
+                          </Badge>
+                        }
+                      >
+                        Certificate Applications
+                      </Menu.Item>
+                      <Menu.Item
+                        component={Link}
+                        href="/admin/facilities"
+                        leftSection={<IconBuilding size={16} />}
+                        rightSection={
+                          <Badge
+                            size="xs"
+                            color={pendingBookingsCount > 0 ? 'orange' : 'gray'}
+                            variant="light"
+                          >
+                            {pendingBookingsCount}
+                          </Badge>
+                        }
+                      >
+                        Facility Bookings
+                      </Menu.Item>
+                    </>
+                  )}
+                </Menu.Dropdown>
+              </Menu>
+            )}
             <Badge
               variant="light"
               color={isAdmin ? 'indigo' : 'teal'}

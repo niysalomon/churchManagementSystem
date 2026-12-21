@@ -83,6 +83,7 @@ export class FacilitiesService {
         'b.bookingDate',
         'b.startTime',
         'b.endTime',
+        'b.purpose',
       ])
       .where('b.status = :status', { status: BookingStatus.APPROVED })
       .andWhere('b.bookingDate >= :today', { today })
@@ -97,6 +98,7 @@ export class FacilitiesService {
         bookingDate: string;
         startTime: string;
         endTime: string;
+        bookedBy: string;
       }>
     >();
 
@@ -111,6 +113,7 @@ export class FacilitiesService {
         bookingDate: bDate,
         startTime: b.startTime,
         endTime: b.endTime,
+        bookedBy: b.purpose,
       });
       slotsByFacility.set(b.facilityId, list);
     }

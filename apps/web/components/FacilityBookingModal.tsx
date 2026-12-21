@@ -101,7 +101,7 @@ export function FacilityBookingModal({
         throw new Error('Ending time must be later than starting time');
       }
       if (!purpose.trim()) {
-        throw new Error('Please enter the purpose of your reservation');
+        throw new Error('Please enter who is booking');
       }
 
       return apiFetch<FacilityBooking>(`/facilities/${facility.id}/bookings`, {
@@ -216,33 +216,34 @@ export function FacilityBookingModal({
           {(facility.bookedSlots || []).some(
             (s) => s.bookingDate === bookingDate,
           ) && (
-            <div className="rounded-md border border-amber-200 bg-amber-50/70 p-2.5">
-              <Text size="xs" fw={700} c="orange.9" mb={4}>
-                Already Booked on {bookingDate}:
-              </Text>
-              <Group gap={6} wrap="wrap">
-                {(facility.bookedSlots || [])
-                  .filter((s) => s.bookingDate === bookingDate)
-                  .map((s) => (
-                    <Badge key={s.id} size="xs" color="orange" variant="light">
-                      {s.startTime} – {s.endTime}
-                    </Badge>
-                  ))}
-              </Group>
-            </div>
-          )}
+              <div className="rounded-md border border-amber-200 bg-amber-50/70 p-2.5">
+                <Text size="xs" fw={700} c="orange.9" mb={4}>
+                  Already Booked on {bookingDate}:
+                </Text>
+                <Group gap={6} wrap="wrap">
+                  {(facility.bookedSlots || [])
+                    .filter((s) => s.bookingDate === bookingDate)
+                    .map((s) => (
+                      <Badge key={s.id} size="xs" color="orange" variant="light">
+                        {s.startTime} – {s.endTime}
+                        {s.bookedBy ? ` • ${s.bookedBy}` : ''}
+                      </Badge>
+                    ))}
+                </Group>
+              </div>
+            )}
 
           <TextInput
-            label="Purpose of Booking"
-            placeholder="e.g. Choir Practice, Wedding Reception, Youth Meeting"
+            label="Who is Booking"
+            placeholder="e.g. Choir Team, Youth Ministry, John Doe"
             required
             value={purpose}
             onChange={(e) => setPurpose(e.currentTarget.value)}
           />
 
           <Textarea
-            label="Additional Notes (Optional)"
-            placeholder="Expected attendees, equipment needed, or setup notes..."
+            label="Purpose of Booking"
+            placeholder="e.g. Choir Practice, Wedding Reception, Youth Meeting..."
             minRows={2}
             value={notes}
             onChange={(e) => setNotes(e.currentTarget.value)}

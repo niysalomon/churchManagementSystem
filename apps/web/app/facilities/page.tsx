@@ -160,7 +160,7 @@ export default function FacilitiesBookingPortalPage() {
                   <Table.Tr>
                     <Table.Th>Facility</Table.Th>
                     <Table.Th>Date & Time</Table.Th>
-                    <Table.Th>Purpose</Table.Th>
+                    <Table.Th>Who is Booking &amp; Purpose</Table.Th>
                     <Table.Th>Status</Table.Th>
                     <Table.Th ta="right">Action</Table.Th>
                   </Table.Tr>
@@ -188,7 +188,14 @@ export default function FacilitiesBookingPortalPage() {
                         </Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm">{b.purpose}</Text>
+                        <Text size="sm" fw={500}>
+                          {b.purpose}
+                        </Text>
+                        {b.notes && (
+                          <Text size="xs" c="dimmed">
+                            {b.notes}
+                          </Text>
+                        )}
                         {b.rejectionReason && (
                           <Text size="xs" c="red">
                             Note: {b.rejectionReason}
