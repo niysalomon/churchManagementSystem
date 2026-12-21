@@ -83,6 +83,8 @@ export default function GroupAttendanceWorkspacePage() {
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [selectedAttendanceDate, setSelectedAttendanceDate] =
     useState<string>(todayKey);
+  const isPastAttendanceDate =
+    Boolean(selectedAttendanceDate) && selectedAttendanceDate < todayKey;
   const [addMembersOpen, setAddMembersOpen] = useState(false);
   const [createEventOpen, setCreateEventOpen] = useState(false);
 
@@ -974,6 +976,7 @@ export default function GroupAttendanceWorkspacePage() {
                                   <Button
                                     color="indigo"
                                     leftSection={<IconCheck size={16} />}
+                                    disabled={isPastAttendanceDate}
                                     loading={saveAttendanceMutation.isPending}
                                     onClick={() =>
                                       saveAttendanceMutation.mutate()
