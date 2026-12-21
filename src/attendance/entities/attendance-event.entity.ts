@@ -40,6 +40,12 @@ export class AttendanceEvent {
   @Column({ type: 'text', nullable: true })
   notes: string | null;
 
+  @Column({ name: 'application_count', type: 'int', default: 0 })
+  applicationCount: number;
+
+  @Column({ name: 'last_marked_at', type: 'datetime', nullable: true })
+  lastMarkedAt: Date | null;
+
   @Column({ name: 'created_by', type: 'char', length: 36, nullable: true })
   createdBy: string | null;
 

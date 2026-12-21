@@ -26,6 +26,29 @@ interface FacilityBookingModalProps {
   onSuccess?: () => void;
 }
 
+function getLocalTodayStr(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function getLocalTimeStr(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+function getDefaultTimeSlot(nowTime: string): { start: string; end: string } {
+  if (nowTime < '09:00') {
+    return { start: '09:00', end: '11:00' };
+  }
+  const [hStr] = nowTime.split(':');
+  const nextHour = Math.min(22, parseInt(hStr, 10) + 1);
+  const endHour = Math.min(23, nextHour + 1);
+  return {
+    start: `${String(nextHour).padStart(2, '0')}:00`,
+    end: `${String(endHour).padStart(2, '0')}:00`,
+  };
+}
+
 export function FacilityBookingModal({
   facility,
   opened,
@@ -33,7 +56,8 @@ export function FacilityBookingModal({
   onSuccess,
 }: FacilityBookingModalProps) {
   const queryClient = useQueryClient();
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getLocalTodayStr();
+  const currentTimeStr = getLocalTimeStr();
 
   const [bookingDate, setBookingDate] = useState(todayStr);
   const [startTime, setStartTime] = useState('09:00');
@@ -43,13 +67,16 @@ export function FacilityBookingModal({
 
   useEffect(() => {
     if (opened) {
-      setBookingDate(todayStr);
-      setStartTime('09:00');
-      setEndTime('11:00');
+      const today = getLocalTodayStr();
+      const nowTime = getLocalTimeStr();
+      const slot = getDefaultTimeSlot(nowTime);
+      setBookingDate(today);
+      setStartTime(slot.start);
+      setEndTime(slot.end);
       setPurpose('');
       setNotes('');
     }
-  }, [opened, facility?.id, todayStr]);
+  }, [opened, facility?.id]);
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -59,8 +86,16 @@ export function FacilityBookingModal({
       if (!bookingDate) {
         throw new Error('Please choose a booking date');
       }
+      const latestToday = getLocalTodayStr();
+      const latestTime = getLocalTimeStr();
+      if (bookingDate < latestToday) {
+        throw new Error('Past dates cannot be booked');
+      }
       if (!startTime || !endTime) {
         throw new Error('Please choose starting and ending times');
+      }
+      if (bookingDate === latestToday && startTime < latestTime) {
+        throw new Error('Past time cannot be booked for today');
       }
       if (startTime >= endTime) {
         throw new Error('Ending time must be later than starting time');
@@ -157,6 +192,7 @@ export function FacilityBookingModal({
               <TextInput
                 label="Start Time"
                 type="time"
+                min={bookingDate === todayStr ? currentTimeStr : undefined}
                 required
                 value={startTime}
                 onChange={(e) => setStartTime(e.currentTarget.value)}
@@ -166,12 +202,35 @@ export function FacilityBookingModal({
               <TextInput
                 label="End Time"
                 type="time"
+                min={
+                  startTime ||
+                  (bookingDate === todayStr ? currentTimeStr : undefined)
+                }
                 required
                 value={endTime}
                 onChange={(e) => setEndTime(e.currentTarget.value)}
               />
             </Grid.Col>
           </Grid>
+
+          {(facility.bookedSlots || []).some(
+            (s) => s.bookingDate === bookingDate,
+          ) && (
+            <div className="rounded-md border border-amber-200 bg-amber-50/70 p-2.5">
+              <Text size="xs" fw={700} c="orange.9" mb={4}>
+                Already Booked on {bookingDate}:
+              </Text>
+              <Group gap={6} wrap="wrap">
+                {(facility.bookedSlots || [])
+                  .filter((s) => s.bookingDate === bookingDate)
+                  .map((s) => (
+                    <Badge key={s.id} size="xs" color="orange" variant="light">
+                      {s.startTime} – {s.endTime}
+                    </Badge>
+                  ))}
+              </Group>
+            </div>
+          )}
 
           <TextInput
             label="Purpose of Booking"

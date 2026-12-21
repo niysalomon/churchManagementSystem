@@ -18,6 +18,7 @@ import {
   IconCheck,
   IconDownload,
   IconEdit,
+  IconHistory,
   IconPlus,
   IconPrinter,
   IconTrash,
@@ -36,6 +37,15 @@ import {
   ServiceStatus,
   VisitStatus,
 } from '@/types';
+
+function toLocalDateKey(value: string | Date): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 export default function AdminSchedulesPage() {
   const queryClient = useQueryClient();
@@ -99,12 +109,151 @@ export default function AdminSchedulesPage() {
     setModalOpened(true);
   };
 
+  const todayKey = toLocalDateKey(new Date());
+  const todayServices = (services || []).filter(
+    (svc) => toLocalDateKey(svc.createdAt) === todayKey,
+  );
+  const historyServices = (services || [])
+    .filter((svc) => toLocalDateKey(svc.createdAt) !== todayKey)
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+
+  const renderServiceCard = (svc: ChurchService, isHistory = false) => (
+    <Card key={svc.id} withBorder padding="lg" radius="md">
+      <Group justify="space-between" mb="sm" wrap="wrap">
+        <div>
+          <Group gap="xs">
+            <Title order={4}>{svc.title}</Title>
+            <Badge
+              color={
+                svc.status === ServiceStatus.COMPLETED
+                  ? 'green'
+                  : svc.status === ServiceStatus.CANCELLED
+                    ? 'red'
+                    : 'indigo'
+              }
+              variant="light"
+            >
+              {svc.status}
+            </Badge>
+            {isHistory && (
+              <Badge color="gray" variant="outline" size="xs">
+                History • Created {toLocalDateKey(svc.createdAt)}
+              </Badge>
+            )}
+          </Group>
+          <Text size="sm" c="dimmed">
+            {new Date(svc.serviceDate).toLocaleDateString('en-US', {
+              weekday: 'short',
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })}{' '}
+            •{' '}
+            <strong>
+              {svc.startTime} – {svc.endTime}
+            </strong>{' '}
+            • {svc.location}
+          </Text>
+        </div>
+
+        <Group gap="xs">
+          <Button
+            component={Link}
+            href={`/admin/schedules/${svc.id}`}
+            size="xs"
+            variant="light"
+            leftSection={<IconPrinter size={14} />}
+          >
+            Preview &amp; Print
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            leftSection={<IconDownload size={14} />}
+            onClick={() =>
+              downloadPdfFile(
+                `/church-services/${svc.id}/pdf`,
+                `service-schedule-${svc.serviceDate}.pdf`,
+              )
+            }
+          >
+            PDF
+          </Button>
+          {!isHistory && (
+            <>
+              <ActionIcon
+                variant="subtle"
+                title="Edit Service & Tasks"
+                onClick={() => handleEdit(svc)}
+              >
+                <IconEdit size={16} />
+              </ActionIcon>
+              {svc.status === ServiceStatus.SCHEDULED && (
+                <ActionIcon
+                  color="green"
+                  variant="subtle"
+                  title="Mark Completed"
+                  onClick={() =>
+                    updateServiceStatus.mutate({
+                      id: svc.id,
+                      status: ServiceStatus.COMPLETED,
+                    })
+                  }
+                >
+                  <IconCheck size={16} />
+                </ActionIcon>
+              )}
+            </>
+          )}
+          <ActionIcon
+            color="red"
+            variant="subtle"
+            title="Delete Service"
+            onClick={() => deleteService.mutate(svc.id)}
+          >
+            <IconTrash size={16} />
+          </ActionIcon>
+        </Group>
+      </Group>
+
+      {svc.tasks && svc.tasks.length > 0 && (
+        <Table withTableBorder striped mt="xs">
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Time Slot</Table.Th>
+              <Table.Th>Task Assigned</Table.Th>
+              <Table.Th>Assigned To</Table.Th>
+              <Table.Th>Notes</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {svc.tasks.map((t) => (
+              <Table.Tr key={t.id}>
+                <Table.Td className="font-mono text-xs">
+                  {t.startTime && t.endTime
+                    ? `${t.startTime} – ${t.endTime}`
+                    : t.startTime || '—'}
+                </Table.Td>
+                <Table.Td fw={600}>{t.taskName}</Table.Td>
+                <Table.Td>{t.assignedTo}</Table.Td>
+                <Table.Td c="dimmed">{t.notes || '—'}</Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      )}
+    </Card>
+  );
+
   return (
     <AppShellLayout requireAdmin>
       <Stack gap="lg">
         <Group justify="space-between" className="no-print" wrap="wrap">
           <div>
-            <Title order={2}>Church Schedules &amp; Assigned Visit Plans</Title>
+            <Title order={2}>Liturgy Schedules &amp; Assigned Visit Plans</Title>
             <Text size="sm" c="dimmed">
               Schedule church services with starting/ending times and dynamic
               task assignments, manage assigned pastoral visits, and print.
@@ -133,7 +282,10 @@ export default function AdminSchedulesPage() {
               value="services"
               leftSection={<IconCalendarEvent size={16} />}
             >
-              Church Services ({services?.length ?? 0})
+              Today&apos;s Liturgy ({todayServices.length})
+            </Tabs.Tab>
+            <Tabs.Tab value="history" leftSection={<IconHistory size={16} />}>
+              Liturgy History ({historyServices.length})
             </Tabs.Tab>
             <Tabs.Tab value="visits" leftSection={<IconUsersGroup size={16} />}>
               Assigned Visit Plans ({visits?.length ?? 0})
@@ -144,132 +296,32 @@ export default function AdminSchedulesPage() {
             <Stack gap="md">
               {loadingServices ? (
                 <Text c="dimmed">Loading church service schedules...</Text>
-              ) : !services || services.length === 0 ? (
+              ) : todayServices.length === 0 ? (
                 <Card withBorder padding="xl" radius="md">
                   <Text c="dimmed" ta="center">
-                    No church services scheduled yet. Click &ldquo;Schedule Church
-                    Service&rdquo; to create one.
+                    No liturgy schedules created today. Schedules are displayed
+                    here on the day they are created and move to Liturgy History
+                    afterward.
                   </Text>
                 </Card>
               ) : (
-                services.map((svc) => (
-                  <Card key={svc.id} withBorder padding="lg" radius="md">
-                    <Group justify="space-between" mb="sm" wrap="wrap">
-                      <div>
-                        <Group gap="xs">
-                          <Title order={4}>{svc.title}</Title>
-                          <Badge
-                            color={
-                              svc.status === ServiceStatus.COMPLETED
-                                ? 'green'
-                                : svc.status === ServiceStatus.CANCELLED
-                                  ? 'red'
-                                  : 'indigo'
-                            }
-                            variant="light"
-                          >
-                            {svc.status}
-                          </Badge>
-                        </Group>
-                        <Text size="sm" c="dimmed">
-                          {new Date(svc.serviceDate).toLocaleDateString('en-US', {
-                            weekday: 'short',
-                            year: 'numeric',
-                            month: 'short',
-                            day: 'numeric',
-                          })}{' '}
-                          •{' '}
-                          <strong>
-                            {svc.startTime} – {svc.endTime}
-                          </strong>{' '}
-                          • {svc.location}
-                        </Text>
-                      </div>
+                todayServices.map((svc) => renderServiceCard(svc, false))
+              )}
+            </Stack>
+          </Tabs.Panel>
 
-                      <Group gap="xs">
-                        <Button
-                          component={Link}
-                          href={`/admin/schedules/${svc.id}`}
-                          size="xs"
-                          variant="light"
-                          leftSection={<IconPrinter size={14} />}
-                        >
-                          Preview &amp; Print
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          leftSection={<IconDownload size={14} />}
-                          onClick={() =>
-                            downloadPdfFile(
-                              `/church-services/${svc.id}/pdf`,
-                              `service-schedule-${svc.serviceDate}.pdf`,
-                            )
-                          }
-                        >
-                          PDF
-                        </Button>
-                        <ActionIcon
-                          variant="subtle"
-                          title="Edit Service & Tasks"
-                          onClick={() => handleEdit(svc)}
-                        >
-                          <IconEdit size={16} />
-                        </ActionIcon>
-                        {svc.status === ServiceStatus.SCHEDULED && (
-                          <ActionIcon
-                            color="green"
-                            variant="subtle"
-                            title="Mark Completed"
-                            onClick={() =>
-                              updateServiceStatus.mutate({
-                                id: svc.id,
-                                status: ServiceStatus.COMPLETED,
-                              })
-                            }
-                          >
-                            <IconCheck size={16} />
-                          </ActionIcon>
-                        )}
-                        <ActionIcon
-                          color="red"
-                          variant="subtle"
-                          title="Delete Service"
-                          onClick={() => deleteService.mutate(svc.id)}
-                        >
-                          <IconTrash size={16} />
-                        </ActionIcon>
-                      </Group>
-                    </Group>
-
-                    {svc.tasks && svc.tasks.length > 0 && (
-                      <Table withTableBorder striped mt="xs">
-                        <Table.Thead>
-                          <Table.Tr>
-                            <Table.Th>Time Slot</Table.Th>
-                            <Table.Th>Task Assigned</Table.Th>
-                            <Table.Th>Assigned To</Table.Th>
-                            <Table.Th>Notes</Table.Th>
-                          </Table.Tr>
-                        </Table.Thead>
-                        <Table.Tbody>
-                          {svc.tasks.map((t) => (
-                            <Table.Tr key={t.id}>
-                              <Table.Td className="font-mono text-xs">
-                                {t.startTime && t.endTime
-                                  ? `${t.startTime} – ${t.endTime}`
-                                  : t.startTime || '—'}
-                              </Table.Td>
-                              <Table.Td fw={600}>{t.taskName}</Table.Td>
-                              <Table.Td>{t.assignedTo}</Table.Td>
-                              <Table.Td c="dimmed">{t.notes || '—'}</Table.Td>
-                            </Table.Tr>
-                          ))}
-                        </Table.Tbody>
-                      </Table>
-                    )}
-                  </Card>
-                ))
+          <Tabs.Panel value="history" pt="md">
+            <Stack gap="md">
+              {loadingServices ? (
+                <Text c="dimmed">Loading liturgy history...</Text>
+              ) : historyServices.length === 0 ? (
+                <Card withBorder padding="xl" radius="md">
+                  <Text c="dimmed" ta="center">
+                    No past liturgy schedules in history yet.
+                  </Text>
+                </Card>
+              ) : (
+                historyServices.map((svc) => renderServiceCard(svc, true))
               )}
             </Stack>
           </Tabs.Panel>
@@ -406,9 +458,9 @@ export default function AdminSchedulesPage() {
             </h1>
 
             <h2 className="mb-2 text-base font-bold text-slate-900">
-              1. Scheduled Church Services &amp; Assigned Tasks
+              1. Today&apos;s Scheduled Church Services &amp; Assigned Tasks
             </h2>
-            {(services || []).map((svc) => (
+            {todayServices.map((svc) => (
               <div key={svc.id} className="mb-4 border border-slate-300 p-3">
                 <p className="text-sm font-bold">
                   {svc.title} — {new Date(svc.serviceDate).toLocaleDateString()}{' '}

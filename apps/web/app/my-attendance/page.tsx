@@ -403,6 +403,9 @@ export default function MyAttendancePage() {
                             <Table.Td>
                               <Badge color={badge.color} variant="light">
                                 {badge.label}
+                                {(rec.applicationCount ?? 0) > 1
+                                  ? ` (${rec.presentCount ?? 0}/${rec.applicationCount})`
+                                  : ''}
                               </Badge>
                             </Table.Td>
                             <Table.Td>

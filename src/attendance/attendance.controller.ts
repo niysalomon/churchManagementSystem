@@ -177,8 +177,9 @@ export class AttendanceController {
   getEventRoster(
     @Param('eventId', new ParseUUIDPipe()) eventId: string,
     @CurrentUser() user: AuthenticatedUser,
+    @Query('date') date?: string,
   ) {
-    return this.attendanceService.getEventRoster(eventId, user);
+    return this.attendanceService.getEventRoster(eventId, user, date);
   }
 
   @Put('events/:eventId/records')
@@ -203,9 +204,10 @@ export class AttendanceController {
     @Param('eventId', new ParseUUIDPipe()) eventId: string,
     @CurrentUser() user: AuthenticatedUser,
     @Res() res: Response,
+    @Query('date') date?: string,
   ) {
     const { buffer, filename } =
-      await this.attendanceService.generateEventReportPdf(eventId, user);
+      await this.attendanceService.generateEventReportPdf(eventId, user, date);
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="${filename}"`,

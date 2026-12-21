@@ -63,11 +63,62 @@ export class FacilitiesService {
     }
   }
 
-  findPublicFacilities() {
-    return this.facilitiesRepo.find({
+  async findPublicFacilities() {
+    const facilities = await this.facilitiesRepo.find({
       where: { isAvailable: true },
       order: { name: 'ASC' },
     });
+
+    if (facilities.length === 0) return [];
+
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    const approvedBookings = await this.bookingsRepo
+      .createQueryBuilder('b')
+      .select([
+        'b.id',
+        'b.facilityId',
+        'b.bookingDate',
+        'b.startTime',
+        'b.endTime',
+      ])
+      .where('b.status = :status', { status: BookingStatus.APPROVED })
+      .andWhere('b.bookingDate >= :today', { today })
+      .orderBy('b.bookingDate', 'ASC')
+      .addOrderBy('b.startTime', 'ASC')
+      .getMany();
+
+    const slotsByFacility = new Map<
+      string,
+      Array<{
+        id: string;
+        bookingDate: string;
+        startTime: string;
+        endTime: string;
+      }>
+    >();
+
+    for (const b of approvedBookings) {
+      const bDate = String(b.bookingDate).slice(0, 10);
+      if (bDate === today && b.endTime <= currentTime) {
+        continue;
+      }
+      const list = slotsByFacility.get(b.facilityId) || [];
+      list.push({
+        id: b.id,
+        bookingDate: bDate,
+        startTime: b.startTime,
+        endTime: b.endTime,
+      });
+      slotsByFacility.set(b.facilityId, list);
+    }
+
+    return facilities.map((fac) => ({
+      ...fac,
+      bookedSlots: slotsByFacility.get(fac.id) || [],
+    }));
   }
 
   findAllAdminFacilities() {
@@ -139,10 +190,15 @@ export class FacilitiesService {
     const endTime = dto.endTime.trim();
     this.validateTimeRange(startTime, endTime);
 
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const dateStr = String(dto.bookingDate).slice(0, 10);
     if (dateStr < today) {
       throw new BadRequestException('Booking date cannot be in the past');
+    }
+    if (dateStr === today && startTime < currentTime) {
+      throw new BadRequestException('Booking start time cannot be in the past');
     }
 
     await this.ensureNoApprovedConflict(

@@ -107,6 +107,13 @@ export enum PermissionRequestStatus {
   REJECTED = 'REJECTED',
 }
 
+export interface FacilityBookedSlot {
+  id: string;
+  bookingDate: string;
+  startTime: string;
+  endTime: string;
+}
+
 export interface ChurchFacility {
   id: string;
   name: string;
@@ -115,6 +122,7 @@ export interface ChurchFacility {
   description: string | null;
   photoUrl: string | null;
   isAvailable: boolean;
+  bookedSlots?: FacilityBookedSlot[];
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;
@@ -384,7 +392,10 @@ export interface AttendanceEventSummary {
   eventType: string;
   eventDate: string;
   notes: string | null;
+  applicationCount?: number;
+  lastMarkedAt?: string | null;
   presentCount: number;
+  totalPresentMarks?: number;
   recordedCount: number;
   totalMembers: number;
   createdAt: string;
@@ -429,6 +440,8 @@ export interface AttendanceRosterEntry {
   christianId: string;
   christian: ChristianDirectoryItem;
   isPresent: boolean;
+  presentCount?: number;
+  appliedCount?: number;
   remarks: string;
   markedAt: string | null;
   hasSavedRecord: boolean;
@@ -450,16 +463,23 @@ export interface AttendanceEventRosterResponse {
     eventType: string;
     eventDate: string;
     notes: string | null;
+    applicationCount?: number;
+    lastMarkedAt?: string | null;
     groupName: string;
     representer: ChristianDirectoryItem | null;
     representers?: ChristianDirectoryItem[];
   };
   roster: AttendanceRosterEntry[];
   summary: {
+    selectedDate?: string;
+    hasSavedForDate?: boolean;
+    recordedDates?: string[];
     totalMembers: number;
     presentCount: number;
     absentCount: number;
     attendanceRate: number;
+    applicationCount?: number;
+    totalPresentMarks?: number;
   };
 }
 
@@ -485,6 +505,8 @@ export interface AttendanceGroupReport {
     title: string;
     eventType: string;
     eventDate: string;
+    applicationCount?: number;
+    totalPresentMarks?: number;
     presentCount: number;
     absentCount: number;
     totalCount: number;
@@ -524,6 +546,9 @@ export interface MyAttendanceResponse {
     groupId: string;
     groupName: string;
     status: 'PRESENT' | 'ABSENT' | 'PENDING';
+    presentCount?: number;
+    appliedCount?: number;
+    applicationCount?: number;
     remarks: string | null;
     markedAt: string | null;
   }>;

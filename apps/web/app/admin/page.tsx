@@ -173,7 +173,16 @@ export default function AdminDashboardPage() {
     },
   ];
 
-  const upcomingServices = services || [];
+  const todayKey = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+  const upcomingServices = (services || []).filter((svc) => {
+    const d = new Date(svc.createdAt);
+    if (Number.isNaN(d.getTime())) return false;
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return k === todayKey;
+  });
   const plannedVisits = visits || [];
 
   return (
@@ -203,7 +212,7 @@ export default function AdminDashboardPage() {
                 setScheduleModalOpen(true);
               }}
             >
-              Schedule Church Service
+              Schedule
             </Button>
             <Button
               component={Link}
@@ -212,7 +221,7 @@ export default function AdminDashboardPage() {
               color="indigo"
               leftSection={<IconCalendarEvent size={16} />}
             >
-              Manage Upcoming Events
+              Events
             </Button>
             <Button
               component={Link}
@@ -221,7 +230,7 @@ export default function AdminDashboardPage() {
               color="teal"
               leftSection={<IconHomeHeart size={16} />}
             >
-              Facilities &amp; Bookings
+              Bookings
             </Button>
             <Button
               component={Link}
@@ -237,7 +246,7 @@ export default function AdminDashboardPage() {
               href="/admin/christians/register"
               leftSection={<IconUserPlus size={16} />}
             >
-              Register Christian
+              Christian
             </Button>
           </Group>
         </Group>

@@ -50,6 +50,15 @@ export class AttendanceService {
     private readonly churchSettingsService: ChurchSettingsService,
   ) {}
 
+  private toDateKey(value: string | Date): string {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   private mapChristianSummary(c: Christian | null | undefined) {
     if (!c) return null;
     return {
@@ -463,13 +472,24 @@ export class AttendanceService {
 
     const records = events.map((ev) => {
       const allRecordsForEvent = ev.records || [];
-      const myRecord = allRecordsForEvent.find(
+      const distinctDates = new Set(
+        allRecordsForEvent
+          .map((r) => String(r.attendanceDate).slice(0, 10))
+          .filter(Boolean),
+      );
+      const myRecords = allRecordsForEvent.filter(
         (r) => r.christianId === christianId,
       );
+      const presentDays = myRecords.filter((r) => r.isPresent).length;
+      const totalDays = distinctDates.size || ev.applicationCount || 0;
+      const latestMyRecord = [...myRecords].sort(
+        (a, b) =>
+          new Date(b.markedAt).getTime() - new Date(a.markedAt).getTime(),
+      )[0];
 
       let status: 'PRESENT' | 'ABSENT' | 'PENDING';
-      if (myRecord) {
-        status = myRecord.isPresent ? 'PRESENT' : 'ABSENT';
+      if (presentDays > 0) {
+        status = 'PRESENT';
       } else if (allRecordsForEvent.length > 0) {
         status = 'ABSENT';
       } else {
@@ -484,8 +504,11 @@ export class AttendanceService {
         groupId: ev.groupId,
         groupName: ev.group?.name || groupMap.get(ev.groupId)?.name || '',
         status,
-        remarks: myRecord?.remarks || null,
-        markedAt: myRecord?.markedAt || null,
+        presentCount: presentDays,
+        appliedCount: totalDays,
+        applicationCount: totalDays,
+        remarks: latestMyRecord?.remarks || null,
+        markedAt: latestMyRecord?.markedAt || null,
       };
     });
 
@@ -713,7 +736,20 @@ export class AttendanceService {
         christian: this.mapChristianSummary(m.christian),
       })),
       events: events.map((ev) => {
-        const presentCount = (ev.records || []).filter((r) => r.isPresent).length;
+        const distinctDates = new Set(
+          (ev.records || [])
+            .map((r) => String(r.attendanceDate).slice(0, 10))
+            .filter(Boolean),
+        );
+        const presentMemberIds = new Set(
+          (ev.records || [])
+            .filter((r) => r.isPresent)
+            .map((r) => r.christianId),
+        );
+        const presentCount = presentMemberIds.size;
+        const totalPresentMarks = (ev.records || []).filter(
+          (r) => r.isPresent,
+        ).length;
         const recordedCount = ev.records?.length || 0;
         return {
           id: ev.id,
@@ -722,7 +758,10 @@ export class AttendanceService {
           eventType: ev.eventType,
           eventDate: ev.eventDate,
           notes: ev.notes,
+          applicationCount: distinctDates.size || ev.applicationCount || 0,
+          lastMarkedAt: ev.lastMarkedAt || null,
           presentCount,
+          totalPresentMarks,
           recordedCount,
           totalMembers: sortedMembers.length,
           createdAt: ev.createdAt,
@@ -833,7 +872,7 @@ export class AttendanceService {
     return { deleted: true, id: eventId };
   }
 
-  async getEventRoster(eventId: string, user: AuthenticatedUser) {
+  async getEventRoster(eventId: string, user: AuthenticatedUser, date?: string) {
     const event = await this.eventsRepo.findOne({
       where: { id: eventId },
       relations: [
@@ -865,7 +904,37 @@ export class AttendanceService {
       relations: ['christian', 'christian.homecell'],
     });
 
-    const eventDateStr = String(event.eventDate).slice(0, 10);
+    const selectedDate = date
+      ? String(date).slice(0, 10)
+      : this.toDateKey(new Date());
+
+    const recordedDates = Array.from(
+      new Set(
+        records
+          .map((r) => String(r.attendanceDate).slice(0, 10))
+          .filter(Boolean),
+      ),
+    ).sort((a, b) => b.localeCompare(a));
+
+    const dateRecords = records.filter(
+      (r) => String(r.attendanceDate).slice(0, 10) === selectedDate,
+    );
+    const dateRecordMap = new Map(dateRecords.map((r) => [r.christianId, r]));
+
+    const cumulatedPresentMap = new Map<string, number>();
+    const nonMemberRecordMap = new Map<string, AttendanceRecord>();
+    for (const r of records) {
+      if (r.isPresent) {
+        cumulatedPresentMap.set(
+          r.christianId,
+          (cumulatedPresentMap.get(r.christianId) || 0) + 1,
+        );
+      }
+      if (!nonMemberRecordMap.has(r.christianId)) {
+        nonMemberRecordMap.set(r.christianId, r);
+      }
+    }
+
     const groupPermissions = await this.permissionsRepo.find({
       where: { groupId: event.groupId },
       order: { createdAt: 'DESC' },
@@ -881,10 +950,10 @@ export class AttendanceService {
       }
     >();
     for (const p of groupPermissions) {
-      const matchesEvent = p.eventId === event.id;
-      const matchesDate =
-        !p.eventId && String(p.requestDate).slice(0, 10) === eventDateStr;
-      if ((matchesEvent || matchesDate) && !permByChristian.has(p.christianId)) {
+      const reqDate = String(p.requestDate).slice(0, 10);
+      const matchesDate = reqDate === selectedDate;
+      const matchesEvent = !p.eventId || p.eventId === event.id;
+      if (matchesDate && matchesEvent && !permByChristian.has(p.christianId)) {
         permByChristian.set(p.christianId, {
           id: p.id,
           requestType: p.requestType,
@@ -895,40 +964,47 @@ export class AttendanceService {
       }
     }
 
-    const recordMap = new Map(records.map((r) => [r.christianId, r]));
     const memberIdSet = new Set(members.map((m) => m.christianId));
+    const totalDays = recordedDates.length;
 
     const combinedEntries = [
       ...members
         .filter((m) => m.christian && !m.christian.isDeleted)
         .map((m) => {
-          const rec = recordMap.get(m.christianId);
+          const rec = dateRecordMap.get(m.christianId);
           return {
             christianId: m.christianId,
             christian: this.mapChristianSummary(m.christian)!,
             isPresent: rec ? Boolean(rec.isPresent) : false,
+            presentCount: cumulatedPresentMap.get(m.christianId) || 0,
+            appliedCount: totalDays,
             remarks: rec?.remarks || '',
             markedAt: rec?.markedAt || null,
             hasSavedRecord: Boolean(rec),
             permissionRequest: permByChristian.get(m.christianId) || null,
           };
         }),
-      ...records
+      ...Array.from(nonMemberRecordMap.values())
         .filter(
           (r) =>
             !memberIdSet.has(r.christianId) &&
             r.christian &&
             !r.christian.isDeleted,
         )
-        .map((r) => ({
-          christianId: r.christianId,
-          christian: this.mapChristianSummary(r.christian)!,
-          isPresent: Boolean(r.isPresent),
-          remarks: r.remarks || '',
-          markedAt: r.markedAt,
-          hasSavedRecord: true,
-          permissionRequest: permByChristian.get(r.christianId) || null,
-        })),
+        .map((r) => {
+          const rec = dateRecordMap.get(r.christianId);
+          return {
+            christianId: r.christianId,
+            christian: this.mapChristianSummary(r.christian)!,
+            isPresent: rec ? Boolean(rec.isPresent) : false,
+            presentCount: cumulatedPresentMap.get(r.christianId) || 0,
+            appliedCount: totalDays,
+            remarks: rec?.remarks || '',
+            markedAt: rec?.markedAt || null,
+            hasSavedRecord: Boolean(rec),
+            permissionRequest: permByChristian.get(r.christianId) || null,
+          };
+        }),
     ].sort((a, b) =>
       `${a.christian.firstName} ${a.christian.lastName}`.localeCompare(
         `${b.christian.firstName} ${b.christian.lastName}`,
@@ -937,6 +1013,7 @@ export class AttendanceService {
 
     const totalMembers = combinedEntries.length;
     const presentCount = combinedEntries.filter((e) => e.isPresent).length;
+    const totalPresentMarks = records.filter((r) => r.isPresent).length;
     const absentCount = totalMembers - presentCount;
     const attendanceRate =
       totalMembers > 0 ? Math.round((presentCount / totalMembers) * 100) : 0;
@@ -950,16 +1027,23 @@ export class AttendanceService {
         eventType: event.eventType,
         eventDate: event.eventDate,
         notes: event.notes,
+        applicationCount: totalDays,
+        lastMarkedAt: event.lastMarkedAt || null,
         groupName: event.group?.name || '',
         representer: representers[0] || null,
         representers,
       },
       roster: combinedEntries,
       summary: {
+        selectedDate,
+        hasSavedForDate: dateRecords.length > 0,
+        recordedDates,
         totalMembers,
         presentCount,
         absentCount,
         attendanceRate,
+        applicationCount: totalDays,
+        totalPresentMarks,
       },
     };
   }
@@ -975,7 +1059,13 @@ export class AttendanceService {
     }
     await this.assertIsGroupRepresenter(event.groupId, user);
 
-    const existing = await this.recordsRepo.find({ where: { eventId } });
+    const attendanceDate = dto.attendanceDate
+      ? String(dto.attendanceDate).slice(0, 10)
+      : this.toDateKey(new Date());
+
+    const existing = await this.recordsRepo.find({
+      where: { eventId, attendanceDate },
+    });
     const existingMap = new Map(existing.map((r) => [r.christianId, r]));
     const now = new Date();
 
@@ -983,6 +1073,8 @@ export class AttendanceService {
       const current = existingMap.get(item.christianId);
       if (current) {
         current.isPresent = item.isPresent;
+        current.presentCount = item.isPresent ? 1 : 0;
+        current.appliedCount = 1;
         current.remarks = item.remarks?.trim() || null;
         current.markedBy = user.id;
         current.markedAt = now;
@@ -992,7 +1084,10 @@ export class AttendanceService {
         id: uuidv4(),
         eventId,
         christianId: item.christianId,
+        attendanceDate,
         isPresent: item.isPresent,
+        presentCount: item.isPresent ? 1 : 0,
+        appliedCount: 1,
         remarks: item.remarks?.trim() || null,
         markedBy: user.id,
         markedAt: now,
@@ -1003,7 +1098,20 @@ export class AttendanceService {
       await this.recordsRepo.save(toSave);
     }
 
-    return this.getEventRoster(eventId, user);
+    const allEventRecords = await this.recordsRepo.find({
+      where: { eventId },
+      select: ['attendanceDate'],
+    });
+    const distinctDays = new Set(
+      allEventRecords
+        .map((r) => String(r.attendanceDate).slice(0, 10))
+        .filter(Boolean),
+    );
+    event.applicationCount = distinctDays.size;
+    event.lastMarkedAt = now;
+    await this.eventsRepo.save(event);
+
+    return this.getEventRoster(eventId, user, attendanceDate);
   }
 
   async getGroupReport(
@@ -1034,43 +1142,76 @@ export class AttendanceService {
       .orderBy('ev.eventDate', 'DESC')
       .addOrderBy('ev.createdAt', 'DESC');
 
-    if (fromDate) {
-      eventsQb.andWhere('ev.eventDate >= :fromDate', { fromDate });
-    }
-    if (toDate) {
-      eventsQb.andWhere('ev.eventDate <= :toDate', { toDate });
-    }
-
     const events = await eventsQb.getMany();
     const totalMembersCount = activeMembers.length;
 
-    const eventSummaries = events.map((ev) => {
-      const presentCount = (ev.records || []).filter((r) => r.isPresent).length;
-      const denominator = Math.max(totalMembersCount, ev.records?.length || 0);
+    const filterRecordByDate = (rec: AttendanceRecord) => {
+      const recDate = String(rec.attendanceDate).slice(0, 10);
+      if (fromDate && recDate < fromDate) return false;
+      if (toDate && recDate > toDate) return false;
+      return true;
+    };
+
+    const filteredEvents = events
+      .map((ev) => {
+        const filteredRecords = (ev.records || []).filter(filterRecordByDate);
+        const evDate = String(ev.eventDate).slice(0, 10);
+        const eventDateInRange =
+          (!fromDate || evDate >= fromDate) && (!toDate || evDate <= toDate);
+        return {
+          ev,
+          filteredRecords,
+          include: filteredRecords.length > 0 || eventDateInRange,
+        };
+      })
+      .filter((item) => item.include);
+
+    let totalRecordedDays = 0;
+
+    const eventSummaries = filteredEvents.map(({ ev, filteredRecords }) => {
+      const distinctDates = new Set(
+        filteredRecords
+          .map((r) => String(r.attendanceDate).slice(0, 10))
+          .filter(Boolean),
+      );
+      const daysRecorded = distinctDates.size;
+      totalRecordedDays += daysRecorded;
+
+      const totalPresentMarks = filteredRecords.filter(
+        (r) => r.isPresent,
+      ).length;
+      const totalPossibleForEvent =
+        daysRecorded > 0
+          ? daysRecorded * totalMembersCount
+          : totalMembersCount;
       const rate =
-        denominator > 0 ? Math.round((presentCount / denominator) * 100) : 0;
+        totalPossibleForEvent > 0
+          ? Math.round((totalPresentMarks / totalPossibleForEvent) * 100)
+          : 0;
+
       return {
         id: ev.id,
         title: ev.title,
         eventType: ev.eventType,
         eventDate: ev.eventDate,
-        presentCount,
-        absentCount: Math.max(0, denominator - presentCount),
-        totalCount: denominator,
+        applicationCount: daysRecorded,
+        totalPresentMarks,
+        presentCount: totalPresentMarks,
+        absentCount: Math.max(0, totalPossibleForEvent - totalPresentMarks),
+        totalCount: totalPossibleForEvent,
         rate,
       };
     });
 
     const memberStats = activeMembers.map((m) => {
       let attendedCount = 0;
-      events.forEach((ev) => {
-        const match = (ev.records || []).find(
+      filteredEvents.forEach(({ filteredRecords }) => {
+        attendedCount += filteredRecords.filter(
           (r) => r.christianId === m.christianId && r.isPresent,
-        );
-        if (match) attendedCount += 1;
+        ).length;
       });
-      const eventsHeld = events.length;
-      const absentCount = eventsHeld - attendedCount;
+      const eventsHeld = totalRecordedDays;
+      const absentCount = Math.max(0, eventsHeld - attendedCount);
       const rate =
         eventsHeld > 0 ? Math.round((attendedCount / eventsHeld) * 100) : 0;
 
@@ -1084,9 +1225,9 @@ export class AttendanceService {
       };
     });
 
-    const totalPossibleAttendances = events.length * totalMembersCount;
+    const totalPossibleAttendances = totalRecordedDays * totalMembersCount;
     const totalPresentAcrossAll = eventSummaries.reduce(
-      (sum, ev) => sum + ev.presentCount,
+      (sum, ev) => sum + ev.totalPresentMarks,
       0,
     );
     const overallRate =
@@ -1108,7 +1249,7 @@ export class AttendanceService {
       },
       summary: {
         totalMembers: totalMembersCount,
-        totalEvents: events.length,
+        totalEvents: filteredEvents.length,
         overallAttendanceRate: overallRate,
       },
       events: eventSummaries,
@@ -1116,8 +1257,12 @@ export class AttendanceService {
     };
   }
 
-  async generateEventReportPdf(eventId: string, user: AuthenticatedUser) {
-    const data = await this.getEventRoster(eventId, user);
+  async generateEventReportPdf(
+    eventId: string,
+    user: AuthenticatedUser,
+    date?: string,
+  ) {
+    const data = await this.getEventRoster(eventId, user, date);
     const settings = await this.churchSettingsService.getSettings();
 
     const buffer = await new Promise<Buffer>((resolve) => {
@@ -1178,13 +1323,13 @@ export class AttendanceService {
         .text(`Event: ${data.event.title} (${data.event.eventType})`, 56, y + 12)
         .font('Helvetica')
         .fillColor('#334155')
-        .text(`Date: ${dateStr}   |   Representers: ${repNames}`, 56, y + 30, {
+        .text(`Date: ${data.summary.selectedDate} (${dateStr})   |   Representers: ${repNames}`, 56, y + 30, {
           width: pageWidth - 112,
           ellipsis: true,
         })
         .font('Helvetica-Bold')
         .text(
-          `Summary: ${data.summary.presentCount} Present / ${data.summary.absentCount} Absent (${data.summary.totalMembers} Total — ${data.summary.attendanceRate}% Attendance)`,
+          `Summary: ${data.summary.presentCount} Present / ${data.summary.absentCount} Absent (${data.summary.totalMembers} Total — ${data.summary.attendanceRate}% | Applied ${data.summary.applicationCount}x, ${data.summary.totalPresentMarks} Marks)`,
           56,
           y + 48,
         );
@@ -1215,11 +1360,17 @@ export class AttendanceService {
           .rect(42, y, pageWidth - 84, 24)
           .fillAndStroke(rowBg, '#e2e8f0');
 
+        const statusLabel =
+          data.summary.applicationCount > 1
+            ? `${entry.isPresent ? 'PRESENT' : 'ABSENT'} (${entry.presentCount}/${data.summary.applicationCount})`
+            : entry.isPresent
+              ? 'PRESENT'
+              : 'ABSENT';
         const vals = [
           String(idx + 1),
           `${entry.christian.firstName} ${entry.christian.lastName}`,
           entry.christian.phoneNumber || '—',
-          entry.isPresent ? 'PRESENT' : 'ABSENT',
+          statusLabel,
           entry.remarks || '—',
         ];
 

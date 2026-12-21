@@ -110,6 +110,10 @@ export class AttendanceRecordItemDto {
 }
 
 export class SaveAttendanceRecordsDto {
+  @IsOptional()
+  @IsDateString()
+  attendanceDate?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => AttendanceRecordItemDto)

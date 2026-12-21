@@ -66,11 +66,23 @@ const EVENT_TYPE_SUGGESTIONS = [
   'Outreach',
 ];
 
+function toLocalDateKey(value: string | Date): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export default function GroupAttendanceWorkspacePage() {
   const { groupId } = useParams<{ groupId: string }>();
   const queryClient = useQueryClient();
 
+  const todayKey = toLocalDateKey(new Date());
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [selectedAttendanceDate, setSelectedAttendanceDate] =
+    useState<string>(todayKey);
   const [addMembersOpen, setAddMembersOpen] = useState(false);
   const [createEventOpen, setCreateEventOpen] = useState(false);
 
@@ -95,8 +107,13 @@ export default function GroupAttendanceWorkspacePage() {
     }>
   >([]);
 
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const now = new Date();
+  const currentMonthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const currentMonthEnd = toLocalDateKey(lastDayOfMonth);
+
+  const [fromDate, setFromDate] = useState(currentMonthStart);
+  const [toDate, setToDate] = useState(currentMonthEnd);
   const [reviewTarget, setReviewTarget] =
     useState<AttendancePermissionRequestItem | null>(null);
   const [reviewAction, setReviewAction] = useState<PermissionRequestStatus>(
@@ -111,24 +128,29 @@ export default function GroupAttendanceWorkspacePage() {
     enabled: Boolean(groupId),
   });
 
+  const allEvents = useMemo(() => details?.events || [], [details?.events]);
+
   useEffect(() => {
     if (!details) return;
     if (
-      details.events.length > 0 &&
-      (!selectedEventId ||
-        !details.events.some((ev) => ev.id === selectedEventId))
+      allEvents.length > 0 &&
+      (!selectedEventId || !allEvents.some((ev) => ev.id === selectedEventId))
     ) {
-      setSelectedEventId(details.events[0].id);
-    } else if (details.events.length === 0) {
+      setSelectedEventId(allEvents[0].id);
+    } else if (allEvents.length === 0) {
       setSelectedEventId(null);
     }
-  }, [details, selectedEventId]);
+  }, [details, allEvents, selectedEventId]);
 
   const { data: eventRoster, isLoading: loadingRoster } = useQuery({
-    queryKey: ['attendance-event-roster', selectedEventId],
+    queryKey: [
+      'attendance-event-roster',
+      selectedEventId,
+      selectedAttendanceDate,
+    ],
     queryFn: () =>
       apiFetch<AttendanceEventRosterResponse>(
-        `/attendance/events/${selectedEventId}`,
+        `/attendance/events/${selectedEventId}?date=${encodeURIComponent(selectedAttendanceDate)}`,
       ),
     enabled: Boolean(selectedEventId),
   });
@@ -320,6 +342,7 @@ export default function GroupAttendanceWorkspacePage() {
       return apiFetch(`/attendance/events/${selectedEventId}/records`, {
         method: 'PUT',
         body: JSON.stringify({
+          attendanceDate: selectedAttendanceDate,
           records: localRoster.map((entry) => ({
             christianId: entry.christianId,
             isPresent: entry.isPresent,
@@ -330,12 +353,17 @@ export default function GroupAttendanceWorkspacePage() {
     },
     onSuccess: () => {
       notifications.show({
-        title: 'Attendance Recorded',
-        message: 'Attendance checklist has been saved successfully.',
+        title: `Attendance Saved (${selectedAttendanceDate})`,
+        message:
+          'Attendance has been recorded for this date and cumulated on this event.',
         color: 'green',
       });
       queryClient.invalidateQueries({
-        queryKey: ['attendance-event-roster', selectedEventId],
+        queryKey: [
+          'attendance-event-roster',
+          selectedEventId,
+          selectedAttendanceDate,
+        ],
       });
       queryClient.invalidateQueries({
         queryKey: ['attendance-group-details', groupId],
@@ -403,7 +431,14 @@ export default function GroupAttendanceWorkspacePage() {
   });
 
   const canManage = Boolean(details?.canManageAttendance);
-  const pendingPermissionCount = (details?.permissionRequests || []).filter(
+  const todayPermissionRequests = useMemo(
+    () =>
+      (details?.permissionRequests || []).filter(
+        (p) => String(p.requestDate).slice(0, 10) === todayKey,
+      ),
+    [details?.permissionRequests, todayKey],
+  );
+  const pendingPermissionCount = todayPermissionRequests.filter(
     (p) => p.status === PermissionRequestStatus.PENDING,
   ).length;
 
@@ -475,8 +510,7 @@ export default function GroupAttendanceWorkspacePage() {
               value="attendance"
               leftSection={<IconClipboardCheck size={16} />}
             >
-              Events (
-              {details?.events.length ?? 0})
+              Events ({allEvents.length})
             </Tabs.Tab>
             <Tabs.Tab value="members" leftSection={<IconUsersGroup size={16} />}>
               Members ({details?.members.length ?? 0})
@@ -492,27 +526,27 @@ export default function GroupAttendanceWorkspacePage() {
                 ) : null
               }
             >
-              Permission ({details?.permissionRequests?.length ?? 0})
+              Permission ({todayPermissionRequests.length})
             </Tabs.Tab>
             <Tabs.Tab value="reports" leftSection={<IconChartBar size={16} />}>
               Reports
             </Tabs.Tab>
           </Tabs.List>
 
-          {/* TAB 1: EVENTS & RECORD ATTENDANCE */}
+          {/* TAB 1: GROUP EVENTS & PER-DATE ATTENDANCE */}
           <Tabs.Panel value="attendance">
             {loadingDetails ? (
               <Text size="sm" c="dimmed">
                 Loading events...
               </Text>
-            ) : !details || details.events.length === 0 ? (
+            ) : allEvents.length === 0 ? (
               <Card withBorder padding="xl" radius="md" ta="center">
                 <Stack align="center" gap="sm">
                   <IconCalendarEvent size={36} className="text-slate-400" />
                   <Text fw={600}>No Attendance Events Created Yet</Text>
                   <Text size="sm" c="dimmed" maw={480}>
                     {canManage
-                      ? 'Create an event such as Practice, Prayers, or Cell Meeting. Every Christian in this group will automatically load so you can tick attendance.'
+                      ? 'Create a group event once (e.g. Practice, Prayers, or Cell Meeting). Click the event to load all group members and record attendance by date.'
                       : 'The assigned group representer has not created any attendance events yet.'}
                   </Text>
                   {canManage && (
@@ -546,8 +580,9 @@ export default function GroupAttendanceWorkspacePage() {
                       )}
                     </Group>
                     <Stack gap="xs">
-                      {details.events.map((ev) => {
+                      {allEvents.map((ev) => {
                         const isSelected = ev.id === selectedEventId;
+                        const daysRecorded = ev.applicationCount ?? 0;
                         return (
                           <div
                             key={ev.id}
@@ -563,6 +598,9 @@ export default function GroupAttendanceWorkspacePage() {
                                   <Badge size="xs" color="indigo" variant="light">
                                     {ev.eventType}
                                   </Badge>
+                                  <Badge size="xs" color="teal" variant="light">
+                                    {daysRecorded} day{daysRecorded === 1 ? '' : 's'}
+                                  </Badge>
                                   <Text size="xs" c="dimmed">
                                     {new Date(ev.eventDate).toLocaleDateString()}
                                   </Text>
@@ -571,7 +609,8 @@ export default function GroupAttendanceWorkspacePage() {
                                   {ev.title}
                                 </Text>
                                 <Text size="xs" c="dimmed" mt={2}>
-                                  {ev.presentCount}/{ev.totalMembers} present
+                                  {ev.presentCount}/{ev.totalMembers} members •{' '}
+                                  {ev.totalPresentMarks ?? ev.presentCount} total marks
                                 </Text>
                               </div>
                               {canManage && (
@@ -634,8 +673,8 @@ export default function GroupAttendanceWorkspacePage() {
                               leftSection={<IconDownload size={14} />}
                               onClick={() =>
                                 downloadPdfFile(
-                                  `/attendance/events/${eventRoster.event.id}/report/pdf`,
-                                  `attendance-${eventRoster.event.eventDate}.pdf`,
+                                  `/attendance/events/${eventRoster.event.id}/report/pdf?date=${encodeURIComponent(selectedAttendanceDate)}`,
+                                  `attendance-${selectedAttendanceDate}.pdf`,
                                 )
                               }
                             >
@@ -652,16 +691,87 @@ export default function GroupAttendanceWorkspacePage() {
                           </Group>
                         </Group>
 
+                        {/* Filter by Date inside the clicked event */}
+                        <Card withBorder padding="sm" radius="md" bg="slate.0" className="no-print">
+                          <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
+                            <Group align="flex-end" gap="xs" wrap="wrap">
+                              <TextInput
+                                type="date"
+                                size="xs"
+                                label="Filter / Take Attendance by Date"
+                                value={selectedAttendanceDate}
+                                onChange={(e) => {
+                                  if (e.currentTarget.value) {
+                                    setSelectedAttendanceDate(
+                                      e.currentTarget.value,
+                                    );
+                                  }
+                                }}
+                              />
+                              {selectedAttendanceDate !== todayKey && (
+                                <Button
+                                  size="xs"
+                                  variant="light"
+                                  onClick={() =>
+                                    setSelectedAttendanceDate(todayKey)
+                                  }
+                                >
+                                  Today ({todayKey})
+                                </Button>
+                              )}
+                            </Group>
+                            <Badge
+                              color={
+                                eventRoster.summary.hasSavedForDate
+                                  ? 'teal'
+                                  : 'blue'
+                              }
+                              variant="light"
+                            >
+                              {eventRoster.summary.hasSavedForDate
+                                ? `Recorded for ${selectedAttendanceDate}`
+                                : `Unticked — Ready for ${selectedAttendanceDate}`}
+                            </Badge>
+                          </Group>
+                          {eventRoster.summary.recordedDates &&
+                            eventRoster.summary.recordedDates.length > 0 && (
+                              <Group gap={6} mt="xs" wrap="wrap">
+                                <Text size="xs" c="dimmed">
+                                  Recorded dates:
+                                </Text>
+                                {eventRoster.summary.recordedDates.map((d) => (
+                                  <Badge
+                                    key={d}
+                                    size="xs"
+                                    className="cursor-pointer"
+                                    variant={
+                                      d === selectedAttendanceDate
+                                        ? 'filled'
+                                        : 'outline'
+                                    }
+                                    color="indigo"
+                                    onClick={() => setSelectedAttendanceDate(d)}
+                                  >
+                                    {d}
+                                  </Badge>
+                                ))}
+                              </Group>
+                            )}
+                        </Card>
+
                         <Group justify="space-between" align="center" wrap="wrap" gap="xs">
                           <Group gap="xs">
                             <Badge color="green" variant="light">
-                              Present: {presentCount}
+                              Present ({selectedAttendanceDate}): {presentCount}/{totalCount} ({liveRate}%)
                             </Badge>
                             <Badge color="red" variant="light">
                               Absent: {absentCount}
                             </Badge>
+                            <Badge color="teal" variant="light">
+                              Days Recorded: {eventRoster.summary.applicationCount ?? 0}
+                            </Badge>
                             <Badge color="indigo" variant="light">
-                              Total: {totalCount} ({liveRate}%)
+                              Cumulated Marks: {eventRoster.summary.totalPresentMarks ?? 0}
                             </Badge>
                           </Group>
 
@@ -726,6 +836,7 @@ export default function GroupAttendanceWorkspacePage() {
                                       {canManage ? 'Tick' : 'Status'}
                                     </Table.Th>
                                     <Table.Th>Christian</Table.Th>
+                                    <Table.Th>Cumulated</Table.Th>
                                     <Table.Th>Phone</Table.Th>
                                     <Table.Th>Remarks</Table.Th>
                                   </Table.Tr>
@@ -807,6 +918,20 @@ export default function GroupAttendanceWorkspacePage() {
                                           )}
                                         </Table.Td>
                                         <Table.Td>
+                                          <Badge
+                                            size="sm"
+                                            variant="light"
+                                            color={
+                                              (origEntry?.presentCount ?? 0) > 0
+                                                ? 'teal'
+                                                : 'gray'
+                                            }
+                                          >
+                                            {origEntry?.presentCount ?? 0} /{' '}
+                                            {eventRoster.summary.applicationCount ?? 0}
+                                          </Badge>
+                                        </Table.Td>
+                                        <Table.Td>
                                           <Text size="sm">
                                             {entry.christian.phoneNumber}
                                           </Text>
@@ -854,7 +979,7 @@ export default function GroupAttendanceWorkspacePage() {
                                       saveAttendanceMutation.mutate()
                                     }
                                   >
-                                    Save Attendance
+                                    Save Attendance ({selectedAttendanceDate})
                                   </Button>
                                 </Group>
                               </>
@@ -968,11 +1093,9 @@ export default function GroupAttendanceWorkspacePage() {
                   : 'Administrators have view-only access.'}
               </Text>
 
-              {!details?.permissionRequests ||
-                details.permissionRequests.length === 0 ? (
+              {todayPermissionRequests.length === 0 ? (
                 <Text size="sm" c="dimmed">
-                  No permission or delay requests have been submitted for this
-                  group yet.
+                  No permission or delay requests for today ({todayKey}).
                 </Text>
               ) : (
                 <Table.ScrollContainer minWidth={720}>
@@ -988,7 +1111,7 @@ export default function GroupAttendanceWorkspacePage() {
                       </Table.Tr>
                     </Table.Thead>
                     <Table.Tbody>
-                      {details.permissionRequests.map((req) => (
+                      {todayPermissionRequests.map((req) => (
                         <Table.Tr key={req.id}>
                           <Table.Td>
                             <Text size="sm" fw={500}>
@@ -1128,6 +1251,19 @@ export default function GroupAttendanceWorkspacePage() {
                       value={toDate}
                       onChange={(e) => setToDate(e.currentTarget.value)}
                     />
+                    {(fromDate !== currentMonthStart ||
+                      toDate !== currentMonthEnd) && (
+                      <Button
+                        size="xs"
+                        variant="light"
+                        onClick={() => {
+                          setFromDate(currentMonthStart);
+                          setToDate(currentMonthEnd);
+                        }}
+                      >
+                        Current Month
+                      </Button>
+                    )}
                     {(fromDate || toDate) && (
                       <Button
                         size="xs"
@@ -1137,7 +1273,7 @@ export default function GroupAttendanceWorkspacePage() {
                           setToDate('');
                         }}
                       >
-                        Reset
+                        All Time
                       </Button>
                     )}
                   </Group>
