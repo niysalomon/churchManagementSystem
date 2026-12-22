@@ -89,6 +89,7 @@ export default function AdminChristianDetailsPage() {
     otherGroupName: '',
     profileStatus: ProfileStatus.ACTIVE,
     role: UserRole.CHRISTIAN,
+    otherRole: '',
   });
 
   const { data: christian, isLoading } = useQuery({
@@ -137,6 +138,7 @@ export default function AdminChristianDetailsPage() {
         otherGroupName: christian.otherGroupName || '',
         profileStatus: christian.profileStatus,
         role: christian.role,
+        otherRole: christian.otherRole || '',
       });
     }
   }, [christian]);
@@ -186,6 +188,7 @@ export default function AdminChristianDetailsPage() {
             formState.hasGroup && formState.churchGroup === ChurchGroup.OTHERS
               ? formState.otherGroupName.trim() || null
               : null,
+          otherRole: formState.otherRole.trim() || null,
         }),
       }),
     onSuccess: () => {
@@ -681,6 +684,20 @@ export default function AdminChristianDetailsPage() {
                       ...formState,
                       profileStatus:
                         (val as ProfileStatus) || ProfileStatus.ACTIVE,
+                    })
+                  }
+                />
+              </Grid.Col>
+              <Grid.Col span={12}>
+                <TextInput
+                  label="Other Role (Optional)"
+                  placeholder="e.g. IT"
+                  description="Assign special access roles such as IT for Media Gallery management"
+                  value={formState.otherRole}
+                  onChange={(e) =>
+                    setFormState({
+                      ...formState,
+                      otherRole: e.currentTarget.value,
                     })
                   }
                 />

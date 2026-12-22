@@ -131,6 +131,9 @@ export class Christian {
   })
   role: UserRole;
 
+  @Column({ name: 'other_role', type: 'varchar', length: 100, nullable: true })
+  otherRole: string | null;
+
   @Column({
     name: 'profile_status',
     type: 'enum',

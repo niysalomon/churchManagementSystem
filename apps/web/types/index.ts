@@ -293,6 +293,7 @@ export interface Christian {
   churchGroup: ChurchGroup | null;
   otherGroupName: string | null;
   role: UserRole;
+  otherRole: string | null;
   profileStatus: ProfileStatus;
   isDeleted: boolean;
   createdBy: string | null;
@@ -437,6 +438,21 @@ export interface AttendanceGroupDetails {
   permissionRequests: AttendancePermissionRequestItem[];
 }
 
+export interface GalleryPhoto {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  url: string;
+}
+
+export interface GallerySummaryResponse {
+  totalCount: number;
+  totalBytes: number;
+  photos: GalleryPhoto[];
+}
+
 export interface AttendanceRosterEntry {
   christianId: string;
   christian: ChristianDirectoryItem;
@@ -554,5 +570,20 @@ export interface MyAttendanceResponse {
     markedAt: string | null;
   }>;
   permissionRequests: AttendancePermissionRequestItem[];
+}
+
+export interface GalleryPhoto {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  url: string;
+}
+
+export interface GallerySummaryResponse {
+  totalCount: number;
+  totalBytes: number;
+  photos: GalleryPhoto[];
 }
 

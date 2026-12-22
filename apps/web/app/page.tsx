@@ -40,6 +40,7 @@ import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
 import { FacilityBookingModal } from '@/components/FacilityBookingModal';
 import { FacilityCard } from '@/components/FacilityCard';
+import { PublicGallerySection } from '@/components/PublicGallerySection';
 import { UpcomingEventsSection } from '@/components/UpcomingEventsSection';
 import { useAuth } from '@/hooks/useAuth';
 import { apiFetch } from '@/services/api';
@@ -158,11 +159,12 @@ export default function HomePage() {
     settings?.authorizedLeaderPosition || 'Parish Vicar / Senior Pastor';
 
   const navLinks = [
-    { href: '#about', label: 'About EAR Remera' },
+    { href: '#about', label: 'About ' },
     { href: '#events', label: 'Upcoming Events' },
     { href: '#communications', label: 'Notices' },
     { href: '#homecells', label: 'Homecells' },
     { href: '#facilities', label: 'Facilities' },
+    { href: '#gallery', label: 'Gallery' },
   ];
 
   return (
@@ -724,6 +726,9 @@ export default function HomePage() {
           )}
         </Container>
       </section>
+
+      {/* Public Media Gallery */}
+      <PublicGallerySection />
 
       {/* Digital Member & Certificate Portal */}
       <section className="border-t border-slate-200 bg-indigo-50/50 py-16">

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AttendanceModule } from './attendance/attendance.module';
 import { AuthModule } from './auth/auth.module';
@@ -12,6 +13,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
 import { FacilitiesModule } from './facilities/facilities.module';
 import { HomecellsModule } from './homecells/homecells.module';
+import { MediaModule } from './media/media.module';
 import { UpcomingEventsModule } from './upcoming-events/upcoming-events.module';
 import { UsersModule } from './users/users.module';
 
@@ -32,6 +34,7 @@ import { UsersModule } from './users/users.module';
       ],
     }),
     DatabaseModule,
+    ScheduleModule.forRoot(),
     UsersModule,
     AuthModule,
     HomecellsModule,
@@ -43,6 +46,7 @@ import { UsersModule } from './users/users.module';
     UpcomingEventsModule,
     FacilitiesModule,
     AttendanceModule,
+    MediaModule,
   ],
   providers: [
     {

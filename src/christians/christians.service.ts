@@ -355,6 +355,9 @@ export class ChristiansService {
     if (dto.profileStatus !== undefined)
       christian.profileStatus = dto.profileStatus;
     if (dto.role !== undefined) christian.role = dto.role;
+    if (dto.otherRole !== undefined) {
+      christian.otherRole = dto.otherRole?.trim() || null;
+    }
     this.applySacramentFields(christian, dto);
 
     await this.christiansRepo.save(christian);

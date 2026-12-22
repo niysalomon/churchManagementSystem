@@ -27,6 +27,7 @@ import {
   IconDashboard,
   IconHomeHeart,
   IconLogout,
+  IconPhoto,
   IconSettings,
   IconSpeakerphone,
   IconUser,
@@ -109,6 +110,8 @@ export function AppShellLayout({
     );
   }
 
+  const isItUser = user.otherRole?.trim().toUpperCase() === 'IT';
+
   const christianLinks = [{ href: '../', label: 'Home', icon: IconBuildingChurch },
   { href: '/dashboard', label: 'My Dashboard', icon: IconDashboard },
   {
@@ -126,6 +129,9 @@ export function AppShellLayout({
     ]
     : []),
   { href: '/facilities', label: 'Book Facility', icon: IconBuilding },
+  ...(isItUser
+    ? [{ href: '/gallery', label: 'Gallery', icon: IconPhoto }]
+    : []),
   { href: '/profile', label: 'My Profile', icon: IconUser },
   ];
 
@@ -133,11 +139,7 @@ export function AppShellLayout({
     { href: '../', label: 'Home', icon: IconBuildingChurch },
     { href: '/admin', label: 'Admin Dashboard', icon: IconDashboard },
     { href: '/admin/christians', label: 'Christians', icon: IconUsers },
-    {
-      href: '/admin/christians/register',
-      label: 'Register Christian',
-      icon: IconUserPlus,
-    },
+     
     { href: '/admin/homecells', label: 'Homecells', icon: IconHomeHeart },
     {
       href: '/admin/attendance',
@@ -159,6 +161,9 @@ export function AppShellLayout({
       label: 'Facilities & Bookings',
       icon: IconBuilding,
     },
+    ...(isItUser
+      ? [{ href: '/gallery', label: 'Gallery', icon: IconPhoto }]
+      : []),
     { href: '/admin/settings', label: 'Church Settings', icon: IconSettings },
   ];
 

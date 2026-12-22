@@ -145,4 +145,10 @@ export class AdminUpdateChristianDto {
   @IsOptional()
   @IsEnum(UserRole)
   role?: UserRole;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === '' ? null : value))
+  @IsString()
+  @MaxLength(100)
+  otherRole?: string | null;
 }
